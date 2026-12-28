@@ -1623,6 +1623,13 @@ html[data-palette="mono"]:not([data-theme="dark"]) .cb-sky {
 .modal.doc-modal .dr-scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .modal.rp-modal { max-width: 480px; max-height: min(92dvh, 920px); }
 .modal.rp-modal .modal-body { padding: 18px 18px 14px; overflow-y: auto; overflow-x: hidden; }
+.modal.pv-modal { transition: opacity .24s var(--ease), transform .24s var(--ease); }
+.modal.pv-modal.is-a4 { max-width: 1080px; max-height: min(92dvh, 920px); }
+.modal.pv-modal.is-a4 .modal-body { padding: 14px 20px 18px; overflow-y: auto; overflow-x: hidden; }
+.pv-switch-bar { display: flex; justify-content: center; flex: none; margin-bottom: 2px; }
+.pv-switch-bar .seg button { gap: 6px; }
+.pv-pane { width: 100%; min-width: 0; }
+.pv-pane[hidden] { display: none; }
 
 /* ---------- Impressora Térmica Fiscal (Receipt Printer) ---------- */
 .rp-stage {
@@ -1807,7 +1814,7 @@ html[data-palette="mono"]:not([data-theme="dark"]) .cb-sky {
 .rp-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 10px; line-height: 1.45; }
 .rp-row span { flex: 1 1 auto; min-width: 0; word-break: break-word; }
 .rp-row b { flex: 0 1 auto; max-width: 60%; text-align: right; word-break: break-word; font-weight: 700; color: #191816; }
-.rp-total b { flex: none; max-width: none; white-space: nowrap; }
+.rp-item .rp-row b, .rp-row.rp-total b { flex: none; max-width: none; white-space: nowrap; }
 .rp-doc-id { font-size: 10.5px; }
 .rp-item { margin-bottom: 4px; }
 .rp-sub { font-size: 9px; color: #636057; }
@@ -1838,6 +1845,9 @@ html[data-palette="mono"]:not([data-theme="dark"]) .cb-sky {
   .modal-wrap { padding: 10px; }
   .modal.doc-modal { max-height: 92dvh; }
   .modal.rp-modal .modal-body { padding: 12px 10px 10px; }
+  .modal.pv-modal.is-a4 .modal-body { padding: 12px 10px 14px; }
+  .pv-switch-bar .seg { width: 100%; }
+  .pv-switch-bar .seg button { flex: 1; padding: 0 10px; font-size: 12px; }
   .rp-machine { padding: 14px 12px 24px; }
   .rp-paper-zone { width: min(290px, calc(100% - 16px)); }
   .rp-keycap { font-size: 11px; height: 38px; }

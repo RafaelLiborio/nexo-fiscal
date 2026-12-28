@@ -450,7 +450,8 @@ function docActions(d) {
   const base = [
     { label: 'Visualizar detalhes', icon: 'eye', onClick: () => openDoc(d) },
     { label: 'Baixar XML', icon: 'code', onClick: () => Actions.xml(d) },
-    { label: `Imprimir ${D.aux}`, icon: 'printer', onClick: () => Actions.print(d) },
+    { label: `Imprimir ${D.aux} (Térmica)`, icon: 'printer', onClick: () => Actions.print(d, 'thermal') },
+    { label: `Imprimir ${D.aux} (Folha A4)`, icon: 'fileText', onClick: () => Actions.print(d, 'a4') },
     { label: 'Enviar por e-mail', icon: 'mail', onClick: () => Actions.email(d) }
   ];
   const ex = [];
@@ -613,7 +614,7 @@ const Actions = {
     location.hash = '#/emitir/' + d.type;
     toast({ title: 'Documento duplicado', msg: 'Revise os dados antes de transmitir', tone: 'info' });
   },
-  print(d) { openPreview(d); }
+  print(d, view = 'thermal') { openPreview(d, view); }
 };
 
 /* ================= Transmissão animada ================= */
@@ -1638,16 +1639,27 @@ function renderThermalReceipt(d, mode = 'comp') {
     </div>`;
 }
 
-function openPreview(d) {
+function renderA4Preview(d) {
+  const hom = App.ambiente === 'homologacao';
+  const renderers = { nfe: renderDanfe, nfse: renderDanfse, cte: renderDacte, mdfe: renderDamdfe, ciot: renderExtratoCiot };
+  return `<div class="paper-wrap"><div class="paper doc-a4">
+    ${d.status === 'cancelada' ? '<div class="wm red">CANCELADO</div>' : hom ? '<div class="wm">SEM VALOR FISCAL</div>' : ''}
+    ${renderers[d.type](d)}
+  </div></div>`;
+}
+
+function openPreview(d, initialView = 'thermal') {
   const D = DOCS[d.type];
+  let view = initialView === 'a4' ? 'a4' : 'thermal';
   let mode = 'comp';
   let state = 'ready'; // ready | printing | printed | torn
+  let hasPrintedOnce = false;
   let timers = [];
   let cleanupDrag = null;
   let totalDisp = rpDisplayTotal(d);
   const clearAllTimers = () => { timers.forEach(t => clearTimeout(t)); timers = []; };
 
-  const body = `
+  const thermalStage = `
     <div class="rp-stage" data-rp-stage>
       <div class="rp-machine" data-rp-machine>
         <div class="rp-lcd">
@@ -1684,19 +1696,39 @@ function openPreview(d) {
       <p class="rp-hint" data-rp-hint>Aguardando impressão…</p>
     </div>`;
 
+  const body = `
+    <div class="pv-switch-bar">
+      <div class="seg" role="tablist" aria-label="Formato de impressão" data-pv-switch>
+        <button type="button" role="tab" aria-selected="${view === 'thermal'}" class="${view === 'thermal' ? 'active' : ''}" data-pv="thermal">${icon('printer', 14)}Térmica (80mm)</button>
+        <button type="button" role="tab" aria-selected="${view === 'a4'}" class="${view === 'a4' ? 'active' : ''}" data-pv="a4">${icon('fileText', 14)}Folha A4 (${esc(D.aux)})</button>
+      </div>
+    </div>
+    <div class="pv-pane" data-pv-pane="thermal" ${view === 'a4' ? 'hidden' : ''}>${thermalStage}</div>
+    <div class="pv-pane" data-pv-pane="a4" ${view === 'thermal' ? 'hidden' : ''}>${renderA4Preview(d)}</div>`;
+
+  const subtitleFor = v => v === 'a4'
+    ? `Padrão oficial ${D.modelo} · Pré-visualização de impressão A4`
+    : `Impressora térmica fiscal · ${D.modelo}`;
+
   Modal.open({
     title: `${D.aux} · ${docTitle(d)}`,
-    subtitle: `Impressora térmica fiscal · ${D.modelo}`,
+    subtitle: subtitleFor(view),
     icon: 'printer',
-    size: 'rp-modal',
+    size: view === 'a4' ? 'xl pv-modal is-a4' : 'rp-modal pv-modal',
     body,
     accent: D.color,
     actions: [
       { label: 'Fechar' },
-      { label: 'Baixar PDF', icon: 'download', onClick: () => { toast({ title: 'PDF gerado', msg: `${D.aux}_${docNumber(d)}.pdf` }); return false; } },
-      { label: 'Enviar XML', kind: 'primary', icon: 'code', onClick: () => { Actions.xml(d); return false; } }
+      { label: 'Baixar PDF', icon: 'download', onClick: () => { toast({ title: 'PDF gerado', msg: `${D.aux}_${docNumber(d)}${view === 'a4' ? '_A4' : '_termica'}.pdf` }); return false; } },
+      { label: 'Enviar para impressora', kind: 'primary', icon: 'printer', onClick: () => { toast({ title: 'Enviado para impressão', msg: view === 'a4' ? `${D.aux} A4 · Impressora padrão · Expedição 01` : 'Impressora térmica 80mm · Expedição 01' }); return false; } }
     ],
     onMount(m) {
+      const pvBtns = $$('[data-pv-switch] [data-pv]', m);
+      const paneThermal = $('[data-pv-pane="thermal"]', m);
+      const paneA4 = $('[data-pv-pane="a4"]', m);
+      const subtitleEl = $('.modal-titles p', m);
+      const modalBody = $('.modal-body', m);
+
       const machine = $('[data-rp-machine]', m);
       const statusEl = $('[data-rp-status]', m);
       const ledEl = $('[data-rp-led]', m);
@@ -1875,8 +1907,42 @@ function openPreview(d) {
         window.removeEventListener('pointercancel', onUp);
       };
 
+      const switchView = next => {
+        if (next === view) return;
+        if (view === 'thermal' && state === 'printing') {
+          clearAllTimers();
+          machine.classList.remove('is-jiggle');
+          state = 'printed';
+          paperEl.style.transition = '';
+          paperEl.style.transform = 'translate3d(0, 0, 0)';
+          syncUI();
+        }
+        view = next;
+        pvBtns.forEach(b => {
+          const on = b.dataset.pv === view;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', String(on));
+        });
+        paneThermal.hidden = view !== 'thermal';
+        paneA4.hidden = view !== 'a4';
+        m.classList.toggle('xl', view === 'a4');
+        m.classList.toggle('is-a4', view === 'a4');
+        m.classList.toggle('rp-modal', view === 'thermal');
+        if (subtitleEl) subtitleEl.textContent = subtitleFor(view);
+        if (modalBody) modalBody.scrollTop = 0;
+        if (view === 'thermal' && !hasPrintedOnce) {
+          hasPrintedOnce = true;
+          timers.push(setTimeout(startPrint, 180));
+        }
+      };
+
+      pvBtns.forEach(b => b.onclick = () => switchView(b.dataset.pv));
+
       syncUI();
-      timers.push(setTimeout(startPrint, 240));
+      if (view === 'thermal') {
+        hasPrintedOnce = true;
+        timers.push(setTimeout(startPrint, 240));
+      }
     },
     onClose() {
       clearAllTimers();
