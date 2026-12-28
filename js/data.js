@@ -119,6 +119,11 @@ const EMPRESA = {
   cidade: 'Campinas',
   ibge: '3509502',
   end: 'Rod. Anhanguera, km 98 · Distrito Industrial',
+  bairro: 'Distrito Industrial',
+  cep: '13054-710',
+  fone: '(19) 3218-4400',
+  email: 'fiscal@horizontelogistica.com.br',
+  pais: 'Brasil',
   rntrc: '45678912', // 8 dígitos (XSD [0-9]{8} SEFAZ/ANTT)
   crtCod: '3',
   crt: '3 · Regime Normal'
@@ -178,7 +183,11 @@ const CLIENTES = [
   nome, cidade, uf, email, ibge: ibgeOf(`${cidade}/${uf}`),
   doc: fmtCNPJ(digits(8) + '0001' + digits(2)),
   ie: digits(3) + '.' + digits(3) + '.' + digits(3),
-  end: pick(['Av. das Indústrias', 'Rod. BR-277, km', 'Rua Comendador Araújo', 'Av. Brasil', 'Estrada Municipal']) + ' ' + rint(100, 4800)
+  end: pick(['Av. das Indústrias', 'Rod. BR-277, km', 'Rua Comendador Araújo', 'Av. Brasil', 'Estrada Municipal']) + ' ' + rint(100, 4800),
+  bairro: pick(['Distrito Industrial', 'Centro', 'Jardim América', 'Zona Portuária', 'Setor Empresarial']),
+  cep: `${digits(5)}-${digits(3)}`,
+  fone: `(${rint(11, 85)}) ${rint(3000, 3999)}-${digits(4)}`,
+  pais: 'Brasil'
 }));
 
 const PRODUTOS = [
@@ -349,16 +358,27 @@ const BUILD = {
     }
     const valor = +itens.reduce((s, i) => s + i.total, 0).toFixed(2);
     const aliqIcms = icmsAliqFromSP(c.uf, itens[0].orig, false);
+    const pesoL = itens.reduce((s, i) => s + (i.un === 'TON' ? i.qtd * 1000 : i.qtd * 25), 0);
+    const frete = +(valor * 0.035).toFixed(2);
     return {
-      parte: c, natureza: nat, cfop, serie: 1, itens, valor,
+      parte: c, natureza: nat, cfop, serie: 1, itens, valor: +(valor + frete).toFixed(2),
+      vProd: valor, frete, seguro: +(valor * 0.004).toFixed(2), desconto: 0,
+      volumes: rint(12, 88), especie: itens[0].un === 'TON' ? 'Big Bag' : 'Caixas',
+      pesoLiquido: pesoL, pesoBruto: pesoL + rint(80, 340),
+      veiculo: pick(VEICULOS),
+      infCpl: `Pedido de compra nº ${rint(10000, 99999)} · Tributos aproximados (Lei 12.741/2012): R$ ${(valor * 0.1345).toFixed(2).replace('.', ',')}.`,
       idDest: c.uf === 'SP' ? '1' : '2', indFinal: '0', indPres: '9',
-      modFrete: '0', tPag: '15', aliqIcms, vICMS: +(valor * aliqIcms / 100).toFixed(2)
+      modFrete: '0', tPag: '15', aliqIcms, vICMS: +((valor + frete) * aliqIcms / 100).toFixed(2)
     };
   },
   nfse() {
     const serv = pick(SERVICOS), aliq = pick([2, 3, 5]), valor = +rnd(1200, 46000).toFixed(2);
+    const irrf = +(valor * 0.015).toFixed(2), pis = +(valor * 0.0065).toFixed(2);
+    const cofins = +(valor * 0.03).toFixed(2), csll = +(valor * 0.01).toFixed(2);
     return {
       parte: pick(CLIENTES), servico: serv, serie: 1, aliq, valor,
+      deducoes: 0, irrf, pis, cofins, csll, inss: 0,
+      descricao: `${serv.desc} · Referente à competência ${String(TODAY.getMonth() + 1).padStart(2, '0')}/${TODAY.getFullYear()} conforme contrato de prestação de serviços.`,
       municipio: 'Campinas/SP', cLocPrestacao: '3509502',
       tribISSQN: '1', tpRetISSQN: '1'
     };
@@ -366,18 +386,33 @@ const BUILD = {
   cte() {
     const o = pick(CIDADES), de = otherCity(o), peso = rint(8, 49) * 1000;
     const aliqIcms = icmsAliqFromSP(de[1], '0', true);
-    const valor = +rnd(1800, 18500).toFixed(2);
+    const fretePeso = +rnd(1600, 14500).toFixed(2);
+    const pedagio = +rnd(180, 1200).toFixed(2);
+    const gris = +(fretePeso * 0.015).toFixed(2);
+    const adValorem = +(fretePeso * 0.025).toFixed(2);
+    const valor = +(fretePeso + pedagio + gris + adValorem).toFixed(2);
+    const rem = pick(CLIENTES), dest = pick(CLIENTES);
+    const cUf = UF_CUF[rem.uf] || '35';
+    const b43 = cUf + '2612' + rem.doc.replace(/\D/g, '') + '55001' + String(rint(10000, 99999)).padStart(9, '0') + '1' + digits(8);
+    const chaveRef = b43 + String(mod11(b43));
     return {
-      parte: pick(CLIENTES), remetente: pick(CLIENTES), destinatario: pick(CLIENTES),
+      parte: dest, remetente: rem, destinatario: dest,
       origem: o, destino: de, peso, cUnid: '01', valorCarga: +(peso * rnd(1.2, 3.4)).toFixed(2),
-      valor, vRec: valor, nfes: rint(1, 4), produto: pick(CARGAS), serie: 1,
+      valor, vRec: valor, fretePeso, pedagio, gris, adValorem,
+      especie: pick(['A GRANEL', 'BIG BAG', 'PALLETIZADO', 'SACARIA']),
+      obs: 'Conhecimento emitido conforme contrato de transporte rodoviário de cargas.',
+      chavesNfe: [chaveRef], nfes: rint(1, 3), produto: pick(CARGAS), serie: 1,
       cfop: o[1] === de[1] ? '5353' : '6353',
-      modal: '01', tpCTe: '0', tpServ: '0', toma: '0', cst: '00', aliqIcms
+      modal: '01', tpCTe: '0', tpServ: '0', toma: '3', cst: '00', aliqIcms
     };
   },
   mdfe() {
     const o = pick(CIDADES), de = otherCity(o), qtd = rint(1, 6), peso = rint(14, 57) * 1000;
     const seg = pick(SEGURADORAS);
+    const chavesDoc = Array.from({ length: Math.min(qtd, 3) }, (_, k) => {
+      const b43 = (UF_CUF[o[1]] || '35') + '2612' + EMPRESA.cnpjDigits + '57001' + String(11800 + k).padStart(9, '0') + '1' + digits(8);
+      return b43 + String(mod11(b43));
+    });
     return {
       origem: o, destino: de,
       percurso: percursoFor(o[1], de[1]),
@@ -386,7 +421,8 @@ const BUILD = {
       qtdCte: qtd, qtdNfe: qtd + rint(0, 4), peso,
       valor: +(peso * rnd(1.4, 3.2)).toFixed(2), serie: 1, produto: pick(CARGAS),
       tpEmit: '1', tpTransp: '1', tpCarga: '01',
-      respSeg: '1', seguradora: seg, apolice: digits(10), averbacao: digits(13)
+      respSeg: '1', seguradora: seg, apolice: digits(10), averbacao: digits(13),
+      chavesDoc, ciotCod: `${digits(12)}/${digits(4)}`
     };
   },
   ciot() {

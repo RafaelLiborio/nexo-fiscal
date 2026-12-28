@@ -649,51 +649,747 @@ function txSuccess(ref, d, headline, extra = []) {
   };
 }
 
-/* ================= Pré-visualização do documento auxiliar ================= */
-const AUX_DESC = { nfe: 'Documento Auxiliar da Nota Fiscal Eletrônica', nfse: 'Documento Auxiliar da NFS-e', cte: 'Documento Auxiliar do Conhecimento de Transporte Eletrônico', mdfe: 'Documento Auxiliar do Manifesto Eletrônico de Documentos Fiscais', ciot: 'Comprovante de Operação de Transporte' };
+/* ================= Pré-visualização oficial A4 dos documentos auxiliares ================= */
+const AUX_DESC = {
+  nfe: 'Documento Auxiliar da Nota Fiscal Eletrônica',
+  nfse: 'Documento Auxiliar da NFS-e · Padrão Nacional',
+  cte: 'Documento Auxiliar do Conhecimento de Transporte Eletrônico',
+  mdfe: 'Documento Auxiliar do Manifesto Eletrônico de Documentos Fiscais',
+  ciot: 'Comprovante de Operação de Transporte · Resolução ANTT 5.862/2019'
+};
+
 function barcode(str) {
   let h = '';
-  for (const ch of String(str).slice(0, 44)) { const n = +ch || 0; h += `<i style="width:${1 + n % 3}px"></i><b style="width:${1 + (n >> 1) % 2}px"></b>`; }
+  const src = String(str || '').padEnd(44, '0').slice(0, 44);
+  for (const ch of src) {
+    const n = +ch || 0;
+    h += `<i style="flex:${1 + (n % 3)}"></i><b style="flex:${1 + ((n >> 1) % 2)}"></b>`;
+  }
   return h;
 }
+
+// QR Code SVG determinístico (com os 3 quadrados localizadores oficiais)
+function qrSvg(seed, size = 70) {
+  const N = 21;
+  let h = 2166136261;
+  for (const c of String(seed || 'nexo')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const next = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) % 2; };
+  const g = Array.from({ length: N }, () => Array(N).fill(0));
+  const res = Array.from({ length: N }, () => Array(N).fill(0));
+  const finder = (r0, c0) => {
+    for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+      const rr = r0 + r, cc = c0 + c;
+      if (rr < 0 || cc < 0 || rr >= N || cc >= N) continue;
+      res[rr][cc] = 1;
+      const inB = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+      const border = r === 0 || r === 6 || c === 0 || c === 6;
+      const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+      g[rr][cc] = (inB && (border || center)) ? 1 : 0;
+    }
+  };
+  finder(0, 0); finder(0, N - 7); finder(N - 7, 0);
+  let rects = '';
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const on = res[r][c] ? g[r][c] : ((r === 6 || c === 6) ? (r + c) % 2 === 0 : next());
+    if (on) rects += `<rect x="${c + 1}" y="${r + 1}" width="1" height="1"/>`;
+  }
+  return `<svg class="a4-qr" width="${size}" height="${size}" viewBox="0 0 ${N + 2} ${N + 2}" shape-rendering="crispEdges" aria-hidden="true"><rect width="${N + 2}" height="${N + 2}" fill="#fff"/><g fill="#0f172a">${rects}</g></svg>`;
+}
+
+const a4c = (label, val, cls = '', span = '') =>
+  `<div class="a4-cell ${cls}" ${span ? `style="grid-column:span ${span}"` : ''}>${label ? `<span class="a4-lbl">${label}</span>` : ''}<div class="a4-val">${val}</div></div>`;
+const a4bar = txt => `<div class="a4-sec-bar">${txt}</div>`;
+const a4logo = () => `<div class="a4-logo"><svg viewBox="0 0 28 28" width="24" height="24" fill="none"><path d="M14 2.5L24.5 8.5V19.5L14 25.5L3.5 19.5V8.5L14 2.5Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M9 17.5V10.5L19 17.5V10.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+const a4num = n => String(n).padStart(9, '0').replace(/(\d{3})(\d{3})(\d{3})/, '$1.$2.$3');
+const a4ser = s => String(s || 1).padStart(3, '0');
+const a4money = v => moneyStr(v || 0);
+const a4party = (title, p) => {
+  const x = p || { nome: '', end: '', bairro: '', cidade: '', uf: '', cep: '', doc: '', ie: '', pais: 'Brasil', fone: '' };
+  return `<div class="a4-pblock">
+    <div class="a4-pline"><span class="a4-plbl">${title}:</span><strong>${esc(x.nome)}</strong></div>
+    <div class="a4-pline"><span class="a4-plbl">ENDEREÇO:</span><span>${esc(x.end)}${x.bairro ? ' · ' + esc(x.bairro) : ''}</span></div>
+    <div class="a4-pgrid">
+      <div><span class="a4-plbl">MUNICÍPIO:</span><span>${x.cidade ? `${esc(x.cidade)} - ${x.uf}` : ''}</span></div>
+      <div><span class="a4-plbl">CEP:</span><span>${esc(x.cep || '')}</span></div>
+      <div><span class="a4-plbl">CNPJ/CPF:</span><span class="mono">${esc(x.doc || '')}</span></div>
+      <div><span class="a4-plbl">INSC. ESTADUAL:</span><span class="mono">${esc(x.ie || '')}</span></div>
+      <div><span class="a4-plbl">PAÍS:</span><span>${x.nome ? esc(x.pais || 'Brasil') : ''}</span></div>
+      <div><span class="a4-plbl">FONE:</span><span>${esc(x.fone || '')}</span></div>
+    </div>
+  </div>`;
+};
+
+/* ---------- 1. DANFE (NF-e Modelo 55 · MOC 7.0) ---------- */
+function renderDanfe(d) {
+  const p = d.parte;
+  const vProd = d.vProd ?? d.itens.reduce((s, it) => s + it.total, 0);
+  const vFrete = d.frete || 0, vSeg = d.seguro || 0, vDesc = d.desconto || 0;
+  const aliq = d.aliqIcms || icmsAliqFromSP(p.uf, d.itens?.[0]?.orig || '0', false);
+  const vICMS = d.vICMS ?? +(d.valor * aliq / 100).toFixed(2);
+  const modF = (MOD_FRETE_LIST.find(m => m.value === String(d.modFrete || '0')) || MOD_FRETE_LIST[0]).label.split(' · ')[0] + ' - ' + (String(d.modFrete || '0') === '0' ? 'Emitente (CIF)' : String(d.modFrete) === '1' ? 'Destinatário (FOB)' : String(d.modFrete) === '9' ? 'Sem frete' : 'Terceiros/Próprio');
+  const tPagLabel = (TPAG_LIST.find(t => t.value === String(d.tPag || '15')) || TPAG_LIST[0]).label;
+  const venc = d.vencimento ? fmtShort(d.vencimento) : fmtDate(new Date(+d.emissao + 28 * DAY));
+  const v = d.veiculo;
+
+  return `
+  <div class="a4-canhoto">
+    <div class="a4-can-main">
+      <div class="a4-can-top">RECEBEMOS DE <strong>${EMPRESA.razao.toUpperCase()}</strong> OS PRODUTOS E/OU SERVIÇOS CONSTANTES DA NOTA FISCAL ELETRÔNICA INDICADA AO LADO. EMISSÃO: <strong>${fmtDate(d.emissao)}</strong> · VALOR TOTAL: <strong>${fmtBRL(d.valor)}</strong> · DESTINATÁRIO: <strong>${esc(p.nome)}</strong></div>
+      <div class="a4-can-bot">
+        <div class="a4-cell"><span class="a4-lbl">DATA DE RECEBIMENTO</span><div class="a4-val">&nbsp;</div></div>
+        <div class="a4-cell grow"><span class="a4-lbl">IDENTIFICAÇÃO E ASSINATURA DO RECEBEDOR</span><div class="a4-val">&nbsp;</div></div>
+      </div>
+    </div>
+    <div class="a4-can-stub"><strong>NF-e</strong><span>Nº ${a4num(d.numero)}</span><span>Série ${a4ser(d.serie)}</span></div>
+  </div>
+  <div class="a4-cut"><span>✂</span></div>
+
+  <div class="a4-frame">
+    <div class="a4-row" style="grid-template-columns:1.15fr .58fr 1.35fr">
+      <div class="a4-cell a4-emit">
+        ${a4logo()}
+        <div>
+          <strong class="a4-emp">${EMPRESA.razao}</strong>
+          <span>${EMPRESA.end}</span>
+          <span>CEP ${EMPRESA.cep} · ${EMPRESA.cidade} - ${EMPRESA.uf}</span>
+          <span>Fone: ${EMPRESA.fone}</span>
+          <span>${EMPRESA.email}</span>
+        </div>
+      </div>
+      <div class="a4-cell a4-danfe-mid">
+        <strong>DANFE</strong>
+        <small>Documento Auxiliar da Nota<br>Fiscal Eletrônica</small>
+        <div class="a4-es"><div>0 - ENTRADA<br>1 - SAÍDA</div><b>1</b></div>
+        <div class="a4-nfno"><strong>Nº ${a4num(d.numero)}</strong><span>Série ${a4ser(d.serie)}</span><span>Folha 1/1</span></div>
+      </div>
+      <div class="a4-cell a4-keybox">
+        <div class="a4-bc">${barcode(d.chave)}</div>
+        <span class="a4-lbl">CHAVE DE ACESSO</span>
+        <div class="a4-key mono">${fmtChave(d)}</div>
+        <div class="a4-portal">Consulta de autenticidade no portal nacional da NF-e<br><strong>www.nfe.fazenda.gov.br/portal</strong> ou no site da Sefaz Autorizadora</div>
+      </div>
+    </div>
+
+    <div class="a4-row" style="grid-template-columns:1.73fr 1.35fr">
+      ${a4c('NATUREZA DA OPERAÇÃO', esc(d.natureza.nome))}
+      ${a4c('PROTOCOLO DE AUTORIZAÇÃO DE USO', d.protocolo ? `<strong>${d.protocolo}</strong> - ${fmtDate(d.emissao)} ${fmtTime(d.emissao)}:00` : 'Sem autorização da SEFAZ', 'c')}
+    </div>
+    <div class="a4-row" style="grid-template-columns:1fr 1fr 1fr">
+      ${a4c('INSCRIÇÃO ESTADUAL', `<span class="mono">${EMPRESA.ie}</span>`)}
+      ${a4c('INSCRIÇÃO ESTADUAL DO SUBST. TRIBUT.', '')}
+      ${a4c('CNPJ / CPF', `<span class="mono">${EMPRESA.cnpj}</span>`)}
+    </div>
+
+    ${a4bar('DESTINATÁRIO / REMETENTE')}
+    <div class="a4-row" style="grid-template-columns:2.4fr 1.1fr .8fr">
+      ${a4c('NOME / RAZÃO SOCIAL', esc(p.nome))}
+      ${a4c('CNPJ / CPF', `<span class="mono">${p.doc}</span>`)}
+      ${a4c('DATA DA EMISSÃO', fmtDate(d.emissao), 'c')}
+    </div>
+    <div class="a4-row" style="grid-template-columns:2.1fr 1.0fr .65fr .8fr">
+      ${a4c('ENDEREÇO', esc(p.end))}
+      ${a4c('BAIRRO / DISTRITO', esc(p.bairro || 'Centro'))}
+      ${a4c('CEP', `<span class="mono">${esc(p.cep || '')}</span>`, 'c')}
+      ${a4c('DATA DA SAÍDA', fmtDate(d.emissao), 'c')}
+    </div>
+    <div class="a4-row" style="grid-template-columns:1.75fr .9fr .35fr .95fr .8fr">
+      ${a4c('MUNICÍPIO / IBGE', `${esc(p.cidade)} (${p.ibge || ibgeOf(p.cidade + '/' + p.uf)})`)}
+      ${a4c('FONE / FAX', esc(p.fone || ''))}
+      ${a4c('UF', p.uf, 'c')}
+      ${a4c('INSCRIÇÃO ESTADUAL', `<span class="mono">${esc(p.ie || '')}</span>`)}
+      ${a4c('HORA DA SAÍDA', `${fmtTime(d.emissao)}:00`, 'c')}
+    </div>
+
+    ${a4bar('FATURA / DUPLICATAS')}
+    <div class="a4-row" style="grid-template-columns:1fr 1fr 1fr 1.4fr">
+      ${a4c('NÚMERO', `001 / ${a4num(d.numero)}`)}
+      ${a4c('VENCIMENTO', venc, 'c')}
+      ${a4c('VALOR', a4money(d.valor), 'r')}
+      ${a4c('FORMA DE PAGAMENTO (tPag)', esc(tPagLabel))}
+    </div>
+
+    ${a4bar('CÁLCULO DO IMPOSTO')}
+    <div class="a4-row" style="grid-template-columns:repeat(6, 1fr)">
+      ${a4c('BASE DE CÁLC. DO ICMS', a4money(d.valor), 'r')}
+      ${a4c('VALOR DO ICMS', a4money(vICMS), 'r')}
+      ${a4c('BASE DE CÁLC. ICMS S.T.', '0,00', 'r')}
+      ${a4c('VALOR DO ICMS SUBST.', '0,00', 'r')}
+      ${a4c('V. IMP. IMPORTAÇÃO', '0,00', 'r')}
+      ${a4c('V. TOTAL DOS PRODUTOS', a4money(vProd), 'r bld')}
+    </div>
+    <div class="a4-row" style="grid-template-columns:repeat(6, 1fr)">
+      ${a4c('VALOR DO FRETE', a4money(vFrete), 'r')}
+      ${a4c('VALOR DO SEGURO', a4money(vSeg), 'r')}
+      ${a4c('DESCONTO', a4money(vDesc), 'r')}
+      ${a4c('OUTRAS DESPESAS', '0,00', 'r')}
+      ${a4c('VALOR TOTAL DO IPI', '0,00', 'r')}
+      ${a4c('VALOR TOTAL DA NOTA', `<strong>${a4money(d.valor)}</strong>`, 'r hl')}
+    </div>
+
+    ${a4bar('TRANSPORTADOR / VOLUMES TRANSPORTADOS')}
+    <div class="a4-row" style="grid-template-columns:1.8fr 1fr .75fr .65fr .32fr .95fr">
+      ${a4c('NOME / RAZÃO SOCIAL', v ? EMPRESA.razao : 'O MESMO')}
+      ${a4c('FRETE POR CONTA', esc(modF))}
+      ${a4c('CÓDIGO ANTT', `<span class="mono">${EMPRESA.rntrc}</span>`, 'c')}
+      ${a4c('PLACA VEÍC.', v ? v.placa : '—', 'c')}
+      ${a4c('UF', v ? v.uf : EMPRESA.uf, 'c')}
+      ${a4c('CNPJ / CPF', `<span class="mono">${EMPRESA.cnpj}</span>`)}
+    </div>
+    <div class="a4-row" style="grid-template-columns:2.1fr 1.2fr .32fr .95fr">
+      ${a4c('ENDEREÇO', EMPRESA.end)}
+      ${a4c('MUNICÍPIO', EMPRESA.cidade)}
+      ${a4c('UF', EMPRESA.uf, 'c')}
+      ${a4c('INSCRIÇÃO ESTADUAL', `<span class="mono">${EMPRESA.ie}</span>`)}
+    </div>
+    <div class="a4-row" style="grid-template-columns:.6fr .9fr .8fr .8fr .85fr .85fr">
+      ${a4c('QUANTIDADE', d.volumes || d.itens.length, 'c')}
+      ${a4c('ESPÉCIE', esc(d.especie || 'VOLUMES'))}
+      ${a4c('MARCA', '—')}
+      ${a4c('NUMERAÇÃO', '—')}
+      ${a4c('PESO BRUTO (KG)', fmtNum(d.pesoBruto || 0), 'r')}
+      ${a4c('PESO LÍQUIDO (KG)', fmtNum(d.pesoLiquido || 0), 'r')}
+    </div>
+
+    ${a4bar('DADOS DOS PRODUTOS / SERVIÇOS')}
+    <table class="a4-tbl">
+      <thead>
+        <tr>
+          <th style="width:58px">CÓD.</th>
+          <th>DESCRIÇÃO DO PRODUTO / SERVIÇO</th>
+          <th style="width:56px">NCM/SH</th>
+          <th style="width:36px">O/CST</th>
+          <th style="width:36px">CFOP</th>
+          <th style="width:28px">UN</th>
+          <th class="r" style="width:46px">QTD.</th>
+          <th class="r" style="width:62px">V. UNIT.</th>
+          <th class="r" style="width:68px">V. TOTAL</th>
+          <th class="r" style="width:64px">BC ICMS</th>
+          <th class="r" style="width:58px">V. ICMS</th>
+          <th class="r" style="width:36px">%ICMS</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${d.itens.map(it => {
+          const ic = it.total * aliq / 100;
+          return `<tr>
+            <td class="mono">${it.cod}</td>
+            <td>${esc(it.desc)}</td>
+            <td class="mono c">${it.ncm.replace(/\D/g, '')}</td>
+            <td class="mono c">${it.orig || '0'}${it.cstIcms || '00'}</td>
+            <td class="mono c">${it.cfop || d.cfop}</td>
+            <td class="c">${it.un}</td>
+            <td class="r">${fmtNum(it.qtd)}</td>
+            <td class="r">${a4money(it.preco)}</td>
+            <td class="r">${a4money(it.total)}</td>
+            <td class="r">${a4money(it.total)}</td>
+            <td class="r">${a4money(ic)}</td>
+            <td class="r">${aliq}</td>
+          </tr>`;
+        }).join('')}
+        ${d.itens.length < 4 ? `<tr class="a4-filler"><td colspan="12">&nbsp;</td></tr>` : ''}
+      </tbody>
+    </table>
+
+    ${a4bar('DADOS ADICIONAIS')}
+    <div class="a4-row a4-tall" style="grid-template-columns:1.65fr 1fr">
+      ${a4c('INFORMAÇÕES COMPLEMENTARES', `<div class="a4-notes">${esc(d.infCpl || `Documento emitido por ${EMPRESA.razao} · CRT ${EMPRESA.crtCod} - Regime Normal.`)}${d.idDest === '2' ? ' · Operação interestadual.' : ''}</div>`)}
+      ${a4c('RESERVADO AO FISCO', '')}
+    </div>
+  </div>
+  <div class="a4-meta-foot"><span>DATA E HORA DA IMPRESSÃO: ${fmtDate(TODAY)} ${fmtTime(TODAY)}:00</span><span>Nexo Fiscal · Padrão MOC 7.0 SEFAZ</span></div>`;
+}
+
+/* ---------- 2. DACTE (CT-e Modelo 57 · MOC 4.00 — layout completo oficial) ---------- */
+function renderDacte(d) {
+  const tpCTe = { '0': 'Normal', '1': 'Complemento', '3': 'Substituição' }[d.tpCTe || '0'] || 'Normal';
+  const tpServ = { '0': 'Normal', '1': 'Subcontratação', '2': 'Redespacho', '3': 'Redesp. Interm.' }[d.tpServ || '0'] || 'Normal';
+  const tomaLbl = { '0': 'Remetente', '1': 'Expedidor', '2': 'Recebedor', '3': 'Destinatário', '4': 'Outros' }[d.toma || '3'] || 'Destinatário';
+  const tomaObj = d.toma === '0' ? d.remetente : d.destinatario;
+  const modalLbl = { '01': 'RODOVIÁRIO', '02': 'AÉREO', '03': 'AQUAVIÁRIO', '04': 'FERROVIÁRIO' }[d.modal || '01'] || 'RODOVIÁRIO';
+  const cstLbl = (CST_ICMS_CTE.find(c => c.value === String(d.cst || '00')) || CST_ICMS_CTE[0]).label;
+  const aliq = d.aliqIcms || icmsAliqFromSP(d.destino[1], '0', true);
+  const vICMS = +(d.valor * aliq / 100).toFixed(2);
+  const fretePeso = d.fretePeso ?? +(d.valor * 0.88).toFixed(2);
+  const pedagio = d.pedagio ?? +(d.valor * 0.07).toFixed(2);
+  const gris = d.gris ?? +(d.valor * 0.02).toFixed(2);
+  const adVal = d.adValorem ?? Math.max(0, +(d.valor - fretePeso - pedagio - gris).toFixed(2));
+  const chaves = (d.chavesNfe && d.chavesNfe.length) ? d.chavesNfe : [(() => {
+    const b43 = (UF_CUF[d.remetente.uf] || '35') + '2612' + d.remetente.doc.replace(/\D/g, '') + '550010000482001' + '12345678';
+    return b43.slice(0, 43) + String(mod11(b43.slice(0, 43)));
+  })()];
+
+  return `
+  <div class="a4-frame">
+    <div class="a4-row" style="grid-template-columns:1.06fr 1.14fr">
+      <!-- Bloco esquerdo -->
+      <div class="a4-col">
+        <div class="a4-cell a4-emit">
+          ${a4logo()}
+          <div>
+            <strong class="a4-emp">${EMPRESA.razao.toUpperCase()}</strong>
+            <span>${EMPRESA.end}</span>
+            <span>CEP ${EMPRESA.cep} · ${EMPRESA.cidade} - ${EMPRESA.uf}</span>
+            <span>Fone: ${EMPRESA.fone}</span>
+            <span>${EMPRESA.email}</span>
+            <span>CNPJ: <strong class="mono">${EMPRESA.cnpj}</strong> &nbsp; IE: <strong class="mono">${EMPRESA.ie}</strong></span>
+          </div>
+        </div>
+        <div class="a4-row a4-sub" style="grid-template-columns:1fr 1.05fr 1fr 1.1fr">
+          ${a4c('TIPO DO CT-e', tpCTe, 'c')}
+          ${a4c('TIPO DO SERVIÇO', tpServ, 'c')}
+          ${a4c('TOMADOR DO SERVIÇO', tomaLbl, 'c')}
+          ${a4c('IND. CT-e GLOBALIZADO', 'Não', 'c')}
+        </div>
+        ${a4c('CFOP - NATUREZA DA OPERAÇÃO', `${d.cfop} - PRESTAÇÃO DE SERVIÇO DE TRANSPORTE ${d.origem[1] === d.destino[1] ? 'ESTADUAL' : 'INTERESTADUAL'}`)}
+      </div>
+
+      <!-- Bloco direito -->
+      <div class="a4-col">
+        <div class="a4-row a4-sub" style="grid-template-columns:1.45fr .7fr">
+          <div class="a4-cell c">
+            <strong style="font-size:14px;letter-spacing:.04em">DACTE</strong>
+            <div style="font-size:7.5px;color:#334155">Documento Auxiliar do Conhecimento de Transporte Eletrônico</div>
+          </div>
+          ${a4c('MODAL', `<strong>${modalLbl}</strong>`, 'c')}
+        </div>
+        <div class="a4-row a4-sub" style="grid-template-columns:.5fr .45fr .85fr .35fr 1.1fr .9fr">
+          ${a4c('MODELO', '57', 'c')}
+          ${a4c('SÉRIE', a4ser(d.serie), 'c')}
+          ${a4c('NÚMERO', `<strong>${a4num(d.numero)}</strong>`, 'c')}
+          ${a4c('FL', '1/1', 'c')}
+          ${a4c('DATA E HORA EMISSÃO', `${fmtDate(d.emissao)} ${fmtTime(d.emissao)}:00`, 'c')}
+          ${a4c('INSC. SUFRAMA DEST.', '', 'c')}
+        </div>
+        <div class="a4-cell a4-keyqr">
+          <div class="a4-kq-l">
+            <div class="a4-bc">${barcode(d.chave)}</div>
+            <span class="a4-lbl">Chave de acesso</span>
+            <div class="a4-key mono">${fmtChave(d)}</div>
+            <div class="a4-portal">Consulta de autenticidade no portal nacional do CT-e, no site da Sefaz Autorizadora, ou em <strong>http://www.cte.fazenda.gov.br/portal</strong></div>
+          </div>
+          ${qrSvg(d.chave, 62)}
+        </div>
+        ${a4c('PROTOCOLO DE AUTORIZAÇÃO DE USO', d.protocolo ? `<strong>${d.protocolo}</strong> · ${fmtDate(d.emissao)} ${fmtTime(d.emissao)}:00` : 'CT-e sem Autorização de Uso da SEFAZ', 'c')}
+      </div>
+    </div>
+
+    <div class="a4-row" style="grid-template-columns:1fr 1fr">
+      ${a4c('ORIGEM DA PRESTAÇÃO', `${esc(d.origem[0])} - ${d.origem[1]} - ${ibgeOf(d.origem)}`)}
+      ${a4c('DESTINO DA PRESTAÇÃO', `${esc(d.destino[0])} - ${d.destino[1]} - ${ibgeOf(d.destino)}`)}
+    </div>
+
+    <div class="a4-row" style="grid-template-columns:1fr 1fr">
+      <div class="a4-cell">${a4party('REMETENTE', d.remetente)}</div>
+      <div class="a4-cell">${a4party('DESTINATÁRIO', d.destinatario)}</div>
+    </div>
+    <div class="a4-row" style="grid-template-columns:1fr 1fr">
+      <div class="a4-cell">${a4party('EXPEDIDOR', null)}</div>
+      <div class="a4-cell">${a4party('RECEBEDOR', null)}</div>
+    </div>
+    <div class="a4-cell">${a4party('TOMADOR DO SERVIÇO', tomaObj)}</div>
+
+    <div class="a4-row" style="grid-template-columns:1.6fr 1fr .8fr">
+      ${a4c('PRODUTO PREDOMINANTE', esc(d.produto).toUpperCase())}
+      ${a4c('OUTRAS CARACTERÍSTICAS DA CARGA', esc(d.especie || 'A GRANEL'))}
+      ${a4c('VALOR TOTAL DA MERCADORIA', a4money(d.valorCarga), 'r')}
+    </div>
+    <div class="a4-row" style="grid-template-columns:repeat(4, 1fr)">
+      ${a4c('TP MED. · PESO BRUTO', `${fmtNum(d.peso)} / KG`, 'r')}
+      ${a4c('TP MED. · PESO AFERIDO', `${fmtNum(d.peso)} / KG`, 'r')}
+      ${a4c('TP MED. · VOLUMES', `${d.nfes || 1} / UN`, 'r')}
+      ${a4c('TP MED. · CUBAGEM', '—', 'r')}
+    </div>
+
+    ${a4bar('COMPONENTES DO VALOR DA PRESTAÇÃO DE SERVIÇO')}
+    <div class="a4-row" style="grid-template-columns:1fr 1fr 1fr .95fr">
+      <div class="a4-cell a4-comp">
+        <div><span>NOME</span><span>VALOR</span></div>
+        <div class="v"><span>Frete Peso</span><span>${a4money(fretePeso)}</span></div>
+        <div class="v"><span>Pedágio</span><span>${a4money(pedagio)}</span></div>
+      </div>
+      <div class="a4-cell a4-comp">
+        <div><span>NOME</span><span>VALOR</span></div>
+        <div class="v"><span>GRIS</span><span>${a4money(gris)}</span></div>
+        <div class="v"><span>Ad Valorem</span><span>${a4money(adVal)}</span></div>
+      </div>
+      <div class="a4-cell a4-comp">
+        <div><span>NOME</span><span>VALOR</span></div>
+        <div class="v"><span>&nbsp;</span><span>&nbsp;</span></div>
+        <div class="v"><span>&nbsp;</span><span>&nbsp;</span></div>
+      </div>
+      <div class="a4-col">
+        ${a4c('VALOR TOTAL DO SERVIÇO', `<strong>${a4money(d.valor)}</strong>`, 'r hl')}
+        ${a4c('VALOR A RECEBER', `<strong>${a4money(d.vRec || d.valor)}</strong>`, 'r hl')}
+      </div>
+    </div>
+
+    ${a4bar('INFORMAÇÕES RELATIVAS AO IMPOSTO')}
+    <div class="a4-row" style="grid-template-columns:2fr .8fr .65fr .8fr .65fr .7fr">
+      ${a4c('SITUAÇÃO TRIBUTÁRIA', esc(cstLbl))}
+      ${a4c('BASE DE CÁLCULO', a4money(d.valor), 'r')}
+      ${a4c('AL. ICMS (%)', aliq.toFixed(2).replace('.', ','), 'r')}
+      ${a4c('VALOR ICMS', a4money(vICMS), 'r')}
+      ${a4c('% RED. BC. CALC', '0,00', 'r')}
+      ${a4c('ICMS ST', '0,00', 'r')}
+    </div>
+
+    ${a4bar('DOCUMENTOS ORIGINÁRIOS')}
+    <table class="a4-tbl">
+      <thead><tr><th style="width:54px">TP DOC.</th><th style="width:128px">CNPJ/CPF EMITENTE</th><th>CHAVE DE ACESSO / SÉRIE · Nº DOCUMENTO</th></tr></thead>
+      <tbody>
+        ${chaves.map(ch => `<tr><td class="c">NF-e</td><td class="mono">${d.remetente.doc}</td><td class="mono">${ch.replace(/(\d{4})(?=\d)/g, '$1 ')}</td></tr>`).join('')}
+        ${chaves.length < 2 ? `<tr class="a4-filler sm"><td colspan="3">&nbsp;</td></tr>` : ''}
+      </tbody>
+    </table>
+
+    ${a4bar('OBSERVAÇÕES')}
+    ${a4c('', `<div class="a4-notes sm">${esc(d.obs || 'Conhecimento emitido sob a versão 4.00 do CT-e (transmissão síncrona SEFAZ-SP).')}</div>`)}
+
+    ${a4bar('DADOS ESPECÍFICOS DO MODAL RODOVIÁRIO')}
+    <div class="a4-row" style="grid-template-columns:.85fr 2.15fr">
+      ${a4c('RNTRC DA EMPRESA', `<strong class="mono">${EMPRESA.rntrc}</strong>`, 'c')}
+      ${a4c('', '<div style="font-size:8px;padding-top:4px;text-align:center;font-weight:600">ESSE CONHECIMENTO DE TRANSPORTE ATENDE À LEGISLAÇÃO DE TRANSPORTE RODOVIÁRIO EM VIGOR</div>', 'c')}
+    </div>
+
+    <div class="a4-row a4-tall sm" style="grid-template-columns:1.5fr 1fr">
+      ${a4c('USO EXCLUSIVO DO EMISSOR DO CT-e', '')}
+      ${a4c('RESERVADO AO FISCO', '')}
+    </div>
+  </div>
+
+  <div class="a4-meta-foot"><span>DATA E HORA DA IMPRESSÃO: ${fmtDate(TODAY)} ${fmtTime(TODAY)}:00</span><span>Nexo Fiscal · Padrão MOC 4.00 SEFAZ</span></div>
+  <div class="a4-cut"><span>✂</span></div>
+  <div class="a4-canhoto bot">
+    <div class="a4-can-main">
+      <div class="a4-can-top c">DECLARO QUE RECEBI OS VOLUMES DESTE CONHECIMENTO EM PERFEITO ESTADO PELO QUE DOU POR CUMPRIDO O PRESENTE CONTRATO DE TRANSPORTE</div>
+      <div class="a4-row" style="grid-template-columns:1.2fr 1.1fr .9fr">
+        <div class="a4-col">
+          ${a4c('NOME', '&nbsp;')}
+          ${a4c('RG', '&nbsp;')}
+        </div>
+        ${a4c('', '<div class="a4-sig">ASSINATURA / CARIMBO</div>')}
+        <div class="a4-col">
+          ${a4c('CHEGADA DATA / HORA', '&nbsp;')}
+          ${a4c('SAÍDA DATA / HORA', '&nbsp;')}
+        </div>
+      </div>
+    </div>
+    <div class="a4-can-stub"><strong>CT-e</strong><span>Nº ${a4num(d.numero)}</span><span>Série ${a4ser(d.serie)}</span></div>
+  </div>`;
+}
+
+/* ---------- 3. DAMDFE (MDF-e Modelo 58 · MOC 3.00b) ---------- */
+function renderDamdfe(d) {
+  const ufPer = d.ufPer || ufPercursoOf(d.origem[1], d.destino[1]);
+  const seg = d.seguradora || SEGURADORAS[0];
+  const tpEmitLbl = d.tpEmit === '2' ? '2 - Carga Própria' : '1 - Prestador de Serviço';
+  const tpCargaLbl = (TIPOS_CARGA_MDFE.find(x => x.value === String(d.tpCarga || '01')) || TIPOS_CARGA_MDFE[0]).label;
+  const chaves = (d.chavesDoc && d.chavesDoc.length) ? d.chavesDoc : [];
+
+  return `
+  <div class="a4-frame">
+    <div class="a4-row" style="grid-template-columns:1.35fr 1fr .42fr">
+      <div class="a4-cell a4-emit">
+        ${a4logo()}
+        <div>
+          <strong class="a4-emp">${EMPRESA.razao}</strong>
+          <span>${EMPRESA.end} · CEP ${EMPRESA.cep}</span>
+          <span>${EMPRESA.cidade} - ${EMPRESA.uf} · Fone: ${EMPRESA.fone}</span>
+          <span>CNPJ: <strong class="mono">${EMPRESA.cnpj}</strong> · IE: <strong class="mono">${EMPRESA.ie}</strong></span>
+        </div>
+      </div>
+      <div class="a4-cell c" style="display:flex;flex-direction:column;justify-content:center">
+        <strong style="font-size:16px;letter-spacing:.04em">DAMDFE</strong>
+        <small style="font-size:8px;color:#334155">Documento Auxiliar de Manifesto Eletrônico<br>de Documentos Fiscais</small>
+      </div>
+      <div class="a4-cell c" style="display:grid;place-items:center">${qrSvg(d.chave, 68)}</div>
+    </div>
+
+    <div class="a4-row" style="grid-template-columns:.45fr .45fr .85fr .35fr 1.1fr .55fr .55fr">
+      ${a4c('MODELO', '58', 'c')}
+      ${a4c('SÉRIE', a4ser(d.serie), 'c')}
+      ${a4c('NÚMERO', `<strong>${a4num(d.numero)}</strong>`, 'c')}
+      ${a4c('FL', '1/1', 'c')}
+      ${a4c('DATA E HORA DE EMISSÃO', `${fmtDate(d.emissao)} ${fmtTime(d.emissao)}:00`, 'c')}
+      ${a4c('UF CARREG.', `<strong>${d.origem[1]}</strong>`, 'c')}
+      ${a4c('UF DESCARREG.', `<strong>${d.destino[1]}</strong>`, 'c')}
+    </div>
+
+    ${a4bar('CONTROLE DO FISCO · CHAVE DE ACESSO')}
+    <div class="a4-row" style="grid-template-columns:1.5fr 1fr">
+      <div class="a4-cell">
+        <div class="a4-bc">${barcode(d.chave)}</div>
+        <div class="a4-key mono">${fmtChave(d)}</div>
+      </div>
+      ${a4c('PROTOCOLO DE AUTORIZAÇÃO DE USO', d.protocolo ? `<strong class="mono">${d.protocolo}</strong><br><small>${fmtDate(d.emissao)} às ${fmtTime(d.emissao)}:00</small>` : 'Sem autorização', 'c')}
+    </div>
+
+    ${a4bar('MODAL RODOVIÁRIO DE CARGA')}
+    <div class="a4-row" style="grid-template-columns:repeat(6, 1fr)">
+      ${a4c('QTD. CT-e', `<strong>${d.qtdCte}</strong>`, 'c')}
+      ${a4c('QTD. NF-e', `<strong>${d.qtdNfe}</strong>`, 'c')}
+      ${a4c('PESO TOTAL (KG)', `<strong>${fmtNum(d.peso)}</strong>`, 'r')}
+      ${a4c('VALOR DA CARGA', `<strong>${a4money(d.valor)}</strong>`, 'r')}
+      ${a4c('TIPO EMITENTE', tpEmitLbl, 'c')}
+      ${a4c('TIPO CARGA', tpCargaLbl, 'c')}
+    </div>
+
+    <div class="a4-row" style="grid-template-columns:1.15fr 1fr">
+      <div class="a4-col">
+        ${a4bar('VEÍCULO DE TRAÇÃO')}
+        <table class="a4-tbl">
+          <thead><tr><th>PLACA</th><th>RNTRC (8 DÍG.)</th><th>TARA (KG)</th><th>RODADO</th><th>CARROCERIA</th><th>UF</th></tr></thead>
+          <tbody><tr><td class="mono c"><strong>${d.veiculo.placa}</strong></td><td class="mono c">${EMPRESA.rntrc}</td><td class="r">${fmtNum(d.veiculo.tara || 18500)}</td><td class="c">${TIPOS_ROD[d.veiculo.tpRod] || 'Cavalo'}</td><td class="c">${TIPOS_CAR[d.veiculo.tpCar] || 'Granel'}</td><td class="c">${d.veiculo.uf || 'SP'}</td></tr></tbody>
+        </table>
+      </div>
+      <div class="a4-col">
+        ${a4bar('CONDUTOR(ES)')}
+        <table class="a4-tbl">
+          <thead><tr><th style="width:110px">CPF</th><th>NOME DO CONDUTOR</th></tr></thead>
+          <tbody><tr><td class="mono c">${d.motorista.cpf}</td><td>${esc(d.motorista.nome)}</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    ${a4bar('PERCURSO E MUNICÍPIOS')}
+    <div class="a4-row" style="grid-template-columns:1fr 1fr 1fr">
+      ${a4c('MUNICÍPIO DE CARREGAMENTO (IBGE)', `${esc(d.origem[0])} - ${d.origem[1]} (${ibgeOf(d.origem)})`)}
+      ${a4c('MUNICÍPIO DE DESCARREGAMENTO (IBGE)', `${esc(d.destino[0])} - ${d.destino[1]} (${ibgeOf(d.destino)})`)}
+      ${a4c('UFs INTERMEDIÁRIAS (UFPer)', ufPer.length ? `<strong>${ufPer.join(' › ')}</strong>` : 'Direto (UFs limítrofes — sem UFPer)')}
+    </div>
+
+    ${a4bar('INFORMAÇÕES DE SEGURO DA CARGA E CIOT')}
+    <div class="a4-row" style="grid-template-columns:.8fr 1.25fr .95fr .75fr .75fr .85fr">
+      ${a4c('RESP. SEGURO', d.respSeg === '2' ? '2 - Contratante' : '1 - Emitente')}
+      ${a4c('SEGURADORA', esc(seg.nome))}
+      ${a4c('CNPJ SEGURADORA', `<span class="mono">${seg.cnpj}</span>`)}
+      ${a4c('Nº APÓLICE', `<span class="mono">${d.apolice || '—'}</span>`)}
+      ${a4c('Nº AVERBAÇÃO', `<span class="mono">${d.averbacao || '—'}</span>`)}
+      ${a4c('CIOT (infCIOT)', `<span class="mono">${d.ciotCod || '—'}</span>`)}
+    </div>
+
+    ${a4bar('DOCUMENTOS FISCAIS VINCULADOS')}
+    <table class="a4-tbl">
+      <thead><tr><th style="width:68px">TIPO</th><th>CHAVE DE ACESSO</th></tr></thead>
+      <tbody>
+        ${chaves.length ? chaves.map(ch => `<tr><td class="c">${d.tpEmit === '2' ? 'NF-e' : 'CT-e'}</td><td class="mono">${ch.replace(/(\d{4})(?=\d)/g, '$1 ')}</td></tr>`).join('')
+          : `<tr><td class="c">${d.tpEmit === '2' ? 'NF-e' : 'CT-e'}</td><td class="muted">${d.qtdCte} CT-e / ${d.qtdNfe} NF-e vinculados no arquivo XML</td></tr>`}
+      </tbody>
+    </table>
+
+    <div class="a4-row a4-tall sm" style="grid-template-columns:1.5fr 1fr">
+      ${a4c('OBSERVAÇÕES', `<div class="a4-notes sm">Produto predominante: ${esc(d.produto)} · Consulte a autenticidade em <strong>dfe-portal.svrs.rs.gov.br/mdfe</strong></div>`)}
+      ${a4c('RESERVADO AO FISCO', '')}
+    </div>
+  </div>
+  <div class="a4-meta-foot"><span>DATA E HORA DA IMPRESSÃO: ${fmtDate(TODAY)} ${fmtTime(TODAY)}:00</span><span>Nexo Fiscal · Padrão MOC 3.00b SEFAZ</span></div>`;
+}
+
+/* ---------- 4. DANFSe (NFS-e Padrão Nacional v1.00) ---------- */
+function renderDanfse(d) {
+  const p = d.parte;
+  const ded = d.deducoes || 0;
+  const base = Math.max(0, d.valor - ded);
+  const iss = +(base * d.aliq / 100).toFixed(2);
+  const issRet = (d.tpRetISSQN === '2' || d.tpRetISSQN === '3') ? iss : 0;
+  const irrf = d.irrf || 0, pis = d.pis || 0, cofins = d.cofins || 0, csll = d.csll || 0, inss = d.inss || 0;
+  const retFed = irrf + pis + cofins + csll + inss;
+  const liq = Math.max(0, d.valor - issRet - retFed);
+  const tribLbl = { '1': '1 · Operação tributável', '2': '2 · Imunidade', '3': '3 · Exportação de serviço', '4': '4 · Não incidência' }[d.tribISSQN || '1'];
+  const retLbl = { '1': '1 · Não retido', '2': '2 · Retido pelo tomador', '3': '3 · Retido pelo intermediário' }[d.tpRetISSQN || '1'];
+
+  return `
+  <div class="a4-frame">
+    <div class="a4-row" style="grid-template-columns:.55fr 1.6fr .42fr">
+      <div class="a4-cell c" style="display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px">
+        ${a4logo()}
+        <strong style="font-size:11px">NFS-e</strong>
+        <span style="font-size:7px;color:#475569">PADRÃO NACIONAL</span>
+      </div>
+      <div class="a4-cell c" style="display:flex;flex-direction:column;justify-content:center">
+        <strong style="font-size:13px;letter-spacing:.03em">DANFSe v1.0 · Documento Auxiliar da NFS-e</strong>
+        <span style="font-size:8px;color:#334155">Ambiente de Dados Nacional (ADN) · Secretaria Especial da Receita Federal</span>
+        <span style="font-size:7.5px;color:#475569;margin-top:3px">CHAVE DE ACESSO (50 DÍGITOS)</span>
+        <div class="a4-key mono" style="font-size:8.5px">${fmtChave(d)}</div>
+      </div>
+      <div class="a4-cell c" style="display:grid;place-items:center">${qrSvg(d.chave, 68)}</div>
+    </div>
+
+    <div class="a4-row" style="grid-template-columns:repeat(5, 1fr)">
+      ${a4c('NÚMERO DA NFS-e', `<strong>${fmtNum(d.numero)}</strong>`, 'c')}
+      ${a4c('COMPETÊNCIA (dCompet)', fmtDate(d.emissao), 'c')}
+      ${a4c('DATA/HORA EMISSÃO', `${fmtDate(d.emissao)} ${fmtTime(d.emissao)}`, 'c')}
+      ${a4c('NÚMERO DA DPS', fmtNum(d.numero), 'c')}
+      ${a4c('SÉRIE DA DPS', String(d.serie || 1), 'c')}
+    </div>
+
+    ${a4bar('EMITENTE DA NFS-e (PRESTADOR DO SERVIÇO)')}
+    <div class="a4-row" style="grid-template-columns:1.1fr .9fr 1.6fr">
+      ${a4c('CNPJ / CPF / NIF', `<span class="mono">${EMPRESA.cnpj}</span>`)}
+      ${a4c('INSCRIÇÃO MUNICIPAL', `<span class="mono">${EMPRESA.im}</span>`)}
+      ${a4c('NOME / NOME EMPRESARIAL', `<strong>${EMPRESA.razao}</strong>`)}
+    </div>
+    <div class="a4-row" style="grid-template-columns:1.6fr 1fr .55fr .95fr">
+      ${a4c('ENDEREÇO', EMPRESA.end)}
+      ${a4c('MUNICÍPIO (IBGE)', `${EMPRESA.cidade} - ${EMPRESA.uf} (${EMPRESA.ibge})`)}
+      ${a4c('CEP', `<span class="mono">${EMPRESA.cep}</span>`, 'c')}
+      ${a4c('E-MAIL / FONE', `${EMPRESA.fone}`)}
+    </div>
+
+    ${a4bar('TOMADOR DO SERVIÇO')}
+    <div class="a4-row" style="grid-template-columns:1.1fr 2.5fr">
+      ${a4c('CNPJ / CPF / NIF', `<span class="mono">${p.doc}</span>`)}
+      ${a4c('NOME / NOME EMPRESARIAL', `<strong>${esc(p.nome)}</strong>`)}
+    </div>
+    <div class="a4-row" style="grid-template-columns:1.6fr 1fr .55fr .95fr">
+      ${a4c('ENDEREÇO', esc(p.end))}
+      ${a4c('MUNICÍPIO (IBGE)', `${esc(p.cidade)} - ${p.uf} (${p.ibge || ibgeOf(p.cidade + '/' + p.uf)})`)}
+      ${a4c('CEP', `<span class="mono">${esc(p.cep || '')}</span>`, 'c')}
+      ${a4c('E-MAIL', esc(p.email || ''))}
+    </div>
+
+    ${a4bar('SERVIÇO PRESTADO')}
+    <div class="a4-row" style="grid-template-columns:1.4fr .8fr 1fr .55fr">
+      ${a4c('CÓDIGO DE TRIBUTAÇÃO NACIONAL (cTribNac)', `<strong class="mono">${d.servico.cod}</strong> (${d.servico.cTribNac})`)}
+      ${a4c('CÓDIGO NBS', `<span class="mono">${d.servico.nbs || '106012000'}</span>`, 'c')}
+      ${a4c('LOCAL DA PRESTAÇÃO (IBGE)', `${d.municipio} (${d.cLocPrestacao || EMPRESA.ibge})`)}
+      ${a4c('PAÍS', 'Brasil', 'c')}
+    </div>
+    ${a4c('DESCRIÇÃO DO SERVIÇO (xDescServ)', `<div class="a4-notes sm">${esc(d.descricao || d.servico.desc)}</div>`)}
+
+    ${a4bar('TRIBUTAÇÃO MUNICIPAL (ISSQN)')}
+    <div class="a4-row" style="grid-template-columns:1.3fr 1fr .8fr .7fr .8fr">
+      ${a4c('TRIBUTAÇÃO DO ISSQN', tribLbl)}
+      ${a4c('RETENÇÃO DO ISSQN', retLbl)}
+      ${a4c('BASE DE CÁLCULO', a4money(base), 'r')}
+      ${a4c('ALÍQUOTA (%)', `${Number(d.aliq).toFixed(2).replace('.', ',')}%`, 'r')}
+      ${a4c('ISSQN APURADO', a4money(iss), 'r')}
+    </div>
+
+    ${a4bar('TRIBUTAÇÃO FEDERAL (RETENÇÕES)')}
+    <div class="a4-row" style="grid-template-columns:repeat(5, 1fr)">
+      ${a4c('IRRF', a4money(irrf), 'r')}
+      ${a4c('CP / INSS', a4money(inss), 'r')}
+      ${a4c('CSLL', a4money(csll), 'r')}
+      ${a4c('PIS', a4money(pis), 'r')}
+      ${a4c('COFINS', a4money(cofins), 'r')}
+    </div>
+
+    ${a4bar('VALOR TOTAL DA NFS-e')}
+    <div class="a4-row" style="grid-template-columns:repeat(5, 1fr)">
+      ${a4c('VALOR DO SERVIÇO', a4money(d.valor), 'r')}
+      ${a4c('DEDUÇÕES / REDUÇÕES', a4money(ded), 'r')}
+      ${a4c('ISSQN RETIDO', a4money(issRet), 'r')}
+      ${a4c('RETENÇÕES FEDERAIS', a4money(retFed), 'r')}
+      ${a4c('VALOR LÍQUIDO DA NFS-e', `<strong>${a4money(liq)}</strong>`, 'r hl')}
+    </div>
+
+    ${a4bar('INFORMAÇÕES COMPLEMENTARES')}
+    ${a4c('', `<div class="a4-notes sm">Autenticidade verificável no Portal Nacional da NFS-e em <strong>https://www.nfse.gov.br/ConsultaPublica</strong> · Regime tributário do emitente: ${EMPRESA.crt}.</div>`)}
+  </div>
+  <div class="a4-meta-foot"><span>DATA E HORA DA IMPRESSÃO: ${fmtDate(TODAY)} ${fmtTime(TODAY)}:00</span><span>Nexo Fiscal · Padrão Nacional NFS-e v1.00</span></div>`;
+}
+
+/* ---------- 5. EXTRATO CIOT (Resolução ANTT nº 5.862/2019) ---------- */
+function renderExtratoCiot(d) {
+  const eixos = d.eixos || d.veiculo.eixos || 5;
+  const km = d.distanciaKm || 860;
+  const piso = pisoMinimoAntt({ distanciaKm: km, eixos, tipoCargaAntt: d.tipoCargaAntt || 'Granel sólido' });
+  const saldo = Math.max(0, d.valor - d.adiantamento);
+
+  return `
+  <div class="a4-frame">
+    <div class="a4-row" style="grid-template-columns:1.25fr 1.1fr .42fr">
+      <div class="a4-cell a4-emit">
+        ${a4logo()}
+        <div>
+          <strong class="a4-emp">${EMPRESA.razao}</strong>
+          <span>CONTRATANTE · CNPJ <strong class="mono">${EMPRESA.cnpj}</strong></span>
+          <span>RNTRC <strong class="mono">${EMPRESA.rntrc}</strong> · ${EMPRESA.cidade} - ${EMPRESA.uf}</span>
+          <span>${EMPRESA.end}</span>
+        </div>
+      </div>
+      <div class="a4-cell c" style="display:flex;flex-direction:column;justify-content:center;gap:2px">
+        <strong style="font-size:13.5px;letter-spacing:.03em">COMPROVANTE CIOT</strong>
+        <small style="font-size:7.5px;color:#334155">Código Identificador da Operação de Transporte<br>Resolução ANTT nº 5.862/2019 · PEF / IPEF</small>
+        <div class="a4-key mono" style="font-size:11px;margin-top:3px">${docNumber(d)}</div>
+        <span style="font-size:7.5px;color:#475569">Protocolo ANTT: <strong class="mono">${d.protocolo || '—'}</strong></span>
+      </div>
+      <div class="a4-cell c" style="display:grid;place-items:center">${qrSvg(d.codigo + d.verif, 68)}</div>
+    </div>
+
+    ${a4bar('CONTRATADO (TRANSPORTADOR AUTÔNOMO DE CARGAS - TAC)')}
+    <div class="a4-row" style="grid-template-columns:1.6fr .9fr .7fr .7fr .8fr">
+      ${a4c('NOME COMPLETO', `<strong>${esc(d.parte.nome)}</strong>`)}
+      ${a4c('CPF', `<span class="mono">${d.parte.doc}</span>`, 'c')}
+      ${a4c('RNTRC (8 DÍG.)', `<strong class="mono">${d.motorista.rntrc}</strong>`, 'c')}
+      ${a4c('CNH', `<span class="mono">${d.motorista.cnh}</span>`, 'c')}
+      ${a4c('TIPO VIAGEM', esc(d.tipoTac), 'c')}
+    </div>
+
+    ${a4bar('VEÍCULO E CONJUNTO TRANSPORTADOR')}
+    <div class="a4-row" style="grid-template-columns:.8fr 1.6fr .6fr .7fr .5fr">
+      ${a4c('PLACA', `<strong class="mono">${d.veiculo.placa}</strong>`, 'c')}
+      ${a4c('TIPO DO VEÍCULO', esc(d.veiculo.tipo))}
+      ${a4c('EIXOS', `<strong>${eixos}</strong>`, 'c')}
+      ${a4c('CAPACIDADE', esc(d.veiculo.cap), 'c')}
+      ${a4c('UF', d.veiculo.uf || 'SP', 'c')}
+    </div>
+
+    ${a4bar('DADOS DA OPERAÇÃO E CONFERÊNCIA DO PISO MÍNIMO ANTT')}
+    <div class="a4-row" style="grid-template-columns:1.3fr 1.3fr .65fr .7fr .7fr">
+      ${a4c('ORIGEM (IBGE)', `${esc(d.origem[0])} - ${d.origem[1]} (${ibgeOf(d.origem)})`)}
+      ${a4c('DESTINO (IBGE)', `${esc(d.destino[0])} - ${d.destino[1]} (${ibgeOf(d.destino)})`)}
+      ${a4c('DISTÂNCIA', `${fmtNum(km)} km`, 'r')}
+      ${a4c('INÍCIO', fmtDate(d.emissao), 'c')}
+      ${a4c('TÉRMINO PREV.', fmtDate(new Date(+d.emissao + 3 * DAY)), 'c')}
+    </div>
+    <div class="a4-row" style="grid-template-columns:.7fr 1.2fr .8fr 1fr">
+      ${a4c('NCM (4 DÍG.)', `<span class="mono">${d.ncmCarga || '1201'}</span>`, 'c')}
+      ${a4c('CATEGORIA PISO MÍNIMO', esc(d.tipoCargaAntt || 'Granel sólido'))}
+      ${a4c('PESO DA CARGA', `${fmtNum(d.peso || 32000)} kg`, 'r')}
+      ${a4c('PISO MÍNIMO EST. ANTT', `<strong>${a4money(piso)}</strong>`, 'r')}
+    </div>
+
+    ${a4bar('COMPOSIÇÃO FINANCEIRA E PAGAMENTO (IPEF)')}
+    <div class="a4-row" style="grid-template-columns:repeat(5, 1fr)">
+      ${a4c('FRETE CONTRATADO', a4money(d.valor), 'r')}
+      ${a4c('ADIANTAMENTO', a4money(d.adiantamento), 'r')}
+      ${a4c('SALDO A PAGAR', a4money(saldo), 'r')}
+      ${a4c('VALE-PEDÁGIO OBRIG.*', a4money(d.pedagio), 'r')}
+      ${a4c('TOTAL DESEMBOLSO', `<strong>${a4money(d.valor + d.pedagio)}</strong>`, 'r hl')}
+    </div>
+    <div class="a4-row" style="grid-template-columns:1.2fr 1.8fr">
+      ${a4c('MEIO DE PAGAMENTO (IPEF)', `<strong>${esc(d.pagamento)}</strong>`)}
+      ${a4c('CONTA / CHAVE DESTINO', `Pagamento registrado via Instituição de Pagamento Eletrônico de Frete · CPF ${d.parte.doc}`)}
+    </div>
+
+    ${a4bar('DECLARAÇÃO REGULATÓRIA')}
+    ${a4c('', '<div class="a4-notes sm">* Nos termos da <strong>Lei nº 10.209/2001</strong>, o Vale-Pedágio Obrigatório não integra o valor do frete contratado. Este comprovante atende à Resolução ANTT nº 5.862/2019 e ao pagamento eletrônico de frete (PEF), vedado o pagamento em espécie ou carta-frete.</div>')}
+
+    <div class="a4-row a4-tall" style="grid-template-columns:1fr 1fr">
+      ${a4c('ASSINATURA DO CONTRATANTE', `<div class="a4-sig line">${EMPRESA.razao}</div>`)}
+      ${a4c('ASSINATURA DO TRANSPORTADOR (TAC)', `<div class="a4-sig line">${esc(d.parte.nome)} · CPF ${d.parte.doc}</div>`)}
+    </div>
+  </div>
+  <div class="a4-meta-foot"><span>DATA E HORA DA IMPRESSÃO: ${fmtDate(TODAY)} ${fmtTime(TODAY)}:00</span><span>Nexo Fiscal · Padrão ANTT / IPEF</span></div>`;
+}
+
 function openPreview(d) {
   const D = DOCS[d.type], hom = App.ambiente === 'homologacao';
-  const box = (l, v, s = 3) => `<div class="pp-f" style="grid-column:span ${s}"><small>${l}</small><span>${esc(v)}</span></div>`;
-  const sec = (t, fields) => `<div class="pp-sec"><div class="pp-st">${t}</div><div class="pp-grid">${fields}</div></div>`;
-  let content = '';
-  if (d.type === 'nfe') {
-    const aliq = d.aliqIcms || icmsAliqFromSP(d.parte.uf, d.itens?.[0]?.orig || '0', false);
-    const vICMS = d.vICMS || (d.valor * aliq / 100);
-    content = sec('Destinatário / Remetente', box('Nome / Razão social', d.parte.nome, 6) + box('CNPJ', d.parte.doc, 3) + box('Data de emissão', fmtDate(d.emissao), 3) + box('Endereço', d.parte.end, 6) + box('Município / IBGE', `${d.parte.cidade} (${ibgeOf(d.parte.cidade + '/' + d.parte.uf)})`, 3) + box('UF', d.parte.uf, 1) + box('IE', d.parte.ie, 2))
-      + sec('Cálculo do imposto', box('Base ICMS', fmtBRL(d.valor), 3) + box(`Valor ICMS (${aliq}%)`, fmtBRL(vICMS), 3) + box('Valor dos produtos', fmtBRL(d.valor), 3) + box('Valor total da nota', fmtBRL(d.valor), 3))
-      + `<div class="pp-sec"><div class="pp-st">Dados dos produtos / serviços</div><table class="pp-tbl"><thead><tr><th>Código</th><th>Descrição</th><th>NCM</th><th>CST</th><th>CFOP</th><th>Un</th><th class="r">Qtd</th><th class="r">V. unit.</th><th class="r">V. total</th></tr></thead><tbody>${d.itens.map(it => `<tr><td>${it.cod}</td><td>${esc(it.desc)}</td><td>${it.ncm}</td><td>${it.orig || '0'}${it.cstIcms || '00'}</td><td>${it.cfop || d.cfop}</td><td>${it.un}</td><td class="r">${fmtNum(it.qtd)}</td><td class="r">${moneyStr(it.preco)}</td><td class="r">${moneyStr(it.total)}</td></tr>`).join('')}</tbody></table></div>`;
-  } else if (d.type === 'nfse') {
-    content = sec('Tomador do serviço', box('Nome / Razão social', d.parte.nome, 6) + box('CNPJ', d.parte.doc, 3) + box('Município', `${d.parte.cidade}/${d.parte.uf}`, 3))
-      + sec('Discriminação do serviço (Padrão Nacional)', box('Código cTribNac', `${d.servico.cod} · ${d.servico.desc}`, 8) + box('Código NBS', d.servico.nbs || '106012000', 4) + box('Local prestação (IBGE)', `${d.municipio} (${d.cLocPrestacao || EMPRESA.ibge})`, 4) + box('Alíquota ISS', d.aliq + '%', 2) + box('Valor do serviço', fmtBRL(d.valor), 3) + box('ISS', fmtBRL(d.valor * d.aliq / 100), 3));
-  } else if (d.type === 'cte') {
-    const aliq = d.aliqIcms || icmsAliqFromSP(d.destino[1], '0', true);
-    content = sec('Prestação (CT-e 4.00)', box('Início (IBGE)', `${d.origem[0]}/${d.origem[1]} (${ibgeOf(d.origem)})`, 4) + box('Término (IBGE)', `${d.destino[0]}/${d.destino[1]} (${ibgeOf(d.destino)})`, 4) + box('CFOP / RNTRC', `${d.cfop} · RNTRC ${EMPRESA.rntrc}`, 4))
-      + sec('Partes', box('Remetente', d.remetente.nome, 6) + box('Destinatário', d.destinatario.nome, 6) + box('Tomador', d.parte.nome, 6) + box('CNPJ tomador', d.parte.doc, 6))
-      + sec('Carga e valores', box('Produto predominante', d.produto, 3) + box('Peso bruto', fmtNum(d.peso) + ' kg', 2) + box('Valor da carga', fmtBRL(d.valorCarga), 2) + box(`ICMS (${aliq}%)`, fmtBRL(d.valor * aliq / 100), 2) + box('vTPrest / vRec', fmtBRL(d.valor), 3));
-  } else if (d.type === 'mdfe') {
-    const ufPer = d.ufPer || ufPercursoOf(d.origem[1], d.destino[1]);
-    content = sec('Modal rodoviário', box('Placa / Tara', `${d.veiculo.placa} · ${fmtNum(d.veiculo.tara || 18500)} kg`, 3) + box('tpRod / tpCar', `${TIPOS_ROD[d.veiculo.tpRod] || 'Cavalo'} · ${TIPOS_CAR[d.veiculo.tpCar] || 'Granel'}`, 3) + box('Condutor', d.motorista.nome, 4) + box('CPF', d.motorista.cpf, 2))
-      + sec('Percurso e carga', box('UF carregamento', `${d.origem[1]} (${ibgeOf(d.origem)})`, 3) + box('UF descarregamento', `${d.destino[1]} (${ibgeOf(d.destino)})`, 3) + box('UFPer (intermediárias)', ufPer.length ? ufPer.join(' › ') : 'Direto (vizinhas)', 6) + box('Qtd. CT-e', d.qtdCte, 2) + box('Qtd. NF-e', d.qtdNfe, 2) + box('Peso total (qCarga)', fmtNum(d.peso) + ' kg', 3) + box('Valor total da carga', fmtBRL(d.valor), 3) + box('tpCarga', d.tpCarga || '01', 2));
-  } else {
-    content = sec('Contratado (ANTT)', box('Transportador autônomo', d.parte.nome, 5) + box('CPF', d.parte.doc, 3) + box('RNTRC (8 díg.)', d.motorista.rntrc, 2) + box('Eixos', d.eixos || d.veiculo.eixos || 5, 2) + box('Veículo', `${d.veiculo.placa} · ${d.veiculo.tipo}`, 6) + box('NCM 4 díg. / Distância', `${d.ncmCarga || '1201'} · ${fmtNum(d.distanciaKm || 860)} km`, 6))
-      + sec('Operação e pagamento (IPEF)', box('Origem (IBGE)', `${d.origem[0]}/${d.origem[1]} (${ibgeOf(d.origem)})`, 3) + box('Destino (IBGE)', `${d.destino[0]}/${d.destino[1]} (${ibgeOf(d.destino)})`, 3) + box('Pagamento', d.pagamento, 3) + box('Tipo viagem', d.tipoTac, 3) + box('Frete contratado', fmtBRL(d.valor), 3) + box('Adiantamento', fmtBRL(d.adiantamento), 3) + box('Saldo', fmtBRL(d.valor - d.adiantamento), 3) + box('Vale-Pedágio Obrig.', fmtBRL(d.pedagio), 3));
-  }
-  const body = `<div class="paper-wrap"><div class="paper">
-    ${hom ? '<div class="wm">SEM VALOR FISCAL</div>' : ''}${d.status === 'cancelada' ? '<div class="wm red">CANCELADO</div>' : ''}
-    <div class="pp-head">
-      <div class="pp-box pp-emit"><div class="pp-logo">${icon('layers', 22)}</div><div><strong>${EMPRESA.razao}</strong><span>${EMPRESA.end}</span><span>${EMPRESA.cidade}/${EMPRESA.uf} · CNPJ ${EMPRESA.cnpj}</span><span>IE ${EMPRESA.ie}</span></div></div>
-      <div class="pp-box pp-title"><strong>${D.aux}</strong><span>${AUX_DESC[d.type]}</span><b>Nº ${docNumber(d)}</b><span>${d.type === 'ciot' ? D.modelo : `Série ${d.serie} · Folha 1/1`}</span></div>
-      <div class="pp-box pp-key"><div class="barcode">${barcode(d.chave)}</div><small>${d.type === 'ciot' ? 'CÓDIGO CIOT' : 'CHAVE DE ACESSO'}</small><code>${fmtChave(d)}</code><small>PROTOCOLO</small><span>${d.protocolo || '—'} · ${fmtDT(d.emissao)}</span></div>
-    </div>${content}
-    <div class="pp-foot">Consulte a autenticidade em ${d.type === 'nfse' ? 'www.nfse.gov.br' : d.type === 'ciot' ? 'www.antt.gov.br' : 'www.' + d.type + '.fazenda.gov.br/portal'} · Emitido por Nexo Fiscal</div>
+  const renderers = { nfe: renderDanfe, nfse: renderDanfse, cte: renderDacte, mdfe: renderDamdfe, ciot: renderExtratoCiot };
+  const body = `<div class="paper-wrap"><div class="paper doc-a4">
+    ${d.status === 'cancelada' ? '<div class="wm red">CANCELADO</div>' : hom ? '<div class="wm">SEM VALOR FISCAL</div>' : ''}
+    ${renderers[d.type](d)}
   </div></div>`;
   Modal.open({
-    title: `${D.aux} · ${docTitle(d)}`, subtitle: 'Pré-visualização do documento auxiliar', icon: 'printer', size: 'xl', body, accent: D.color,
-    actions: [{ label: 'Fechar' }, { label: 'Baixar PDF', icon: 'download', onClick: () => { toast({ title: 'PDF gerado', msg: `${D.aux}_${docNumber(d)}.pdf` }); return false; } }, { label: 'Enviar para impressora', kind: 'primary', icon: 'printer', onClick: () => toast({ title: 'Enviado para impressão', msg: 'Impressora padrão · Expedição 01' }) }]
+    title: `${D.aux} · ${docTitle(d)}`,
+    subtitle: `Padrão oficial ${D.modelo} · Pré-visualização de impressão A4`,
+    icon: 'printer', size: 'xl', body, accent: D.color,
+    actions: [
+      { label: 'Fechar' },
+      { label: 'Baixar PDF', icon: 'download', onClick: () => { toast({ title: 'PDF gerado', msg: `${D.aux}_${docNumber(d)}.pdf` }); return false; } },
+      { label: 'Enviar para impressora', kind: 'primary', icon: 'printer', onClick: () => toast({ title: 'Enviado para impressão', msg: 'Impressora padrão · Expedição 01' }) }
+    ]
   });
 }

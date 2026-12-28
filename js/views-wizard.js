@@ -717,10 +717,18 @@ function buildDoc(type) {
       const cli = CLIENTES[+d.cliente], nat = NATUREZAS.find(n => n.nome === d.natureza) || NATUREZAS[0];
       const defCfop = cli.uf === 'SP' ? nat.cfop[0] : nat.cfop[1];
       const aliqIcms = icmsAliqFromSP(cli.uf, d.itens?.[0]?.orig || '0', false);
+      const prodSum = itemsSum();
       Object.assign(doc, {
         parte: cli, natureza: nat, cfop: d.itens?.[0]?.cfop || defCfop,
         idDest: d.idDest || (cli.uf === 'SP' ? '1' : '2'), indFinal: d.consumidor ? '1' : '0', indPres: d.presenca || '9',
         modFrete: d.modFrete || '0', tPag: d.pagamento || '15', aliqIcms,
+        vProd: prodSum, frete: parseMoney(d.frete), seguro: parseMoney(d.seguro), desconto: parseMoney(d.desconto),
+        volumes: d.volumes || '1', especie: d.especie || 'Big Bag',
+        pesoLiquido: parseInt(String(d.pesoLiquido || '0').replace(/\D/g, '')) || 0,
+        pesoBruto: parseInt(String(d.pesoBruto || '0').replace(/\D/g, '')) || 0,
+        veiculo: d.veiculo !== '' ? VEICULOS[+d.veiculo] : null,
+        infCpl: d.infCpl || '',
+        vencimento: d.vencimento || '',
         vICMS: +(c.total[1] * aliqIcms / 100).toFixed(2),
         itens: d.itens.map(it => { const p = PRODUTOS.find(x => x.cod === it.cod); return { ...p, cfop: it.cfop || defCfop, orig: it.orig || p.orig, cstIcms: it.cst || p.cstIcms, qtd: parseMoney(it.qtd), preco: parseMoney(it.preco), total: itemTotal(it) }; }),
         valor: c.total[1]
@@ -732,6 +740,9 @@ function buildDoc(type) {
       Object.assign(doc, {
         serie: 1, parte: CLIENTES[+d.cliente], servico: serv,
         aliq: parseFloat(d.aliq) || 5, valor: parseMoney(d.valorServ),
+        deducoes: parseMoney(d.deducoes), irrf: parseMoney(d.irrf), pis: parseMoney(d.pis),
+        cofins: parseMoney(d.cofins), csll: parseMoney(d.csll), inss: parseMoney(d.inss),
+        descricao: d.descricao || serv.desc,
         municipio: d.municipio, cLocPrestacao: ibgeOf(d.municipio),
         tribISSQN: d.tribISSQN || '1', tpRetISSQN: d.tpRetISSQN || '1'
       });
@@ -739,12 +750,17 @@ function buildDoc(type) {
     }
     case 'cte': {
       const vTot = c.total[1];
+      const nfeDocs = (d.nfes || []).map(findDoc).filter(Boolean);
       Object.assign(doc, {
         parte: CLIENTES[+d.cliente], remetente: CLIENTES[+d.remetente], destinatario: CLIENTES[+d.cliente],
         origem: cidadeTuple(d.origem), destino: cidadeTuple(d.destino),
         peso: parseInt(String(d.peso).replace(/\D/g, '')) || 0, cUnid: d.cUnid || '01',
         valorCarga: parseMoney(d.valorCarga), valor: vTot, vRec: vTot,
-        nfes: d.nfes.length, produto: d.produto, cfop: d.cfop,
+        fretePeso: parseMoney(d.fretePeso), pedagio: parseMoney(d.pedagio),
+        gris: parseMoney(d.gris), adValorem: parseMoney(d.adValorem),
+        especie: 'A GRANEL', obs: d.obs || '',
+        chavesNfe: nfeDocs.map(x => x.chave),
+        nfes: nfeDocs.length, produto: d.produto, cfop: d.cfop,
         modal: d.modal || '01', tpCTe: d.tpCTe || '0', tpServ: d.tipoServ || '0',
         toma: d.tomadorTipo || '0', cst: d.cst || '00', aliqIcms: parseFloat(d.aliqIcms) || 12
       });
@@ -764,7 +780,9 @@ function buildDoc(type) {
         peso: docs.reduce((s, x) => s + (x.peso || 0), 0),
         valor: c.total[1], produto: d.produtoPred || 'Carga geral',
         tpEmit: d.tpEmit || '1', tpTransp: d.tpTransp || '1', tpCarga: d.tipoCarga || '01',
-        respSeg: d.respSeg || '1', seguradora: seg, apolice: d.apolice || digits(10), averbacao: d.averbacao || digits(13)
+        respSeg: d.respSeg || '1', seguradora: seg, apolice: d.apolice || digits(10), averbacao: d.averbacao || digits(13),
+        chavesDoc: docs.map(x => x.chave),
+        ciotCod: d.ciotRef ? (findDoc(d.ciotRef) ? docNumber(findDoc(d.ciotRef)) : '') : ''
       });
       break;
     }
