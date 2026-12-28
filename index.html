@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nexo Fiscal · Central de Documentos Fiscais Eletrônicos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="scrim" id="scrim"></div>
+    <div class="main">
+      <header class="topbar" id="topbar"></header>
+      <main class="view" id="view"></main>
+    </div>
+  </div>
+
+  <!-- Camadas de interface (tudo customizado, sem componentes nativos) -->
+  <div id="layer-drawer"></div>
+  <div id="layer-modal"></div>
+  <div id="layer-pop"></div>
+  <div id="layer-toast" class="toasts"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/views-docs.js"></script>
+  <script src="js/views-dashboard.js"></script>
+  <script src="js/views-wizard.js"></script>
+  <script src="js/views-flow.js"></script>
+  <script src="js/views-config.js"></script>
+  <script src="js/shell.js"></script>
+</body>
+</html>
