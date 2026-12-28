@@ -29,21 +29,21 @@ const FLOW_SCENARIOS = {
         short: 'Contratação TAC',
         papel: 'Registra a contratação do transportador autônomo na ANTT e formaliza adiantamento e saldo.',
         momento: 'Antes da saída do veículo (obrigatório para TAC)',
-        links: ['Referenciado no MDF-e para fiscalização', 'Libera adiantamento (até 70%) e vale-pedágio']
+        links: ['Referenciado no MDF-e (infCIOT)', 'RNTRC 8 dígitos, Piso Mínimo e Vale-Pedágio separado (Lei 10.209)']
       },
       {
         id: 'mdfe', type: 'mdfe', step: 4, lane: 'main',
         short: 'Manifesto de carga',
         papel: 'Agrupa todos os CT-e e NF-e no veículo e condutor durante o trajeto rodoviário.',
         momento: 'Na saída do veículo — encerrar após entrega',
-        links: ['Reúne chaves de CT-e, placa, reboque e condutor', 'Registra UFs de percurso (SP › MG › GO) e seguro']
+        links: ['Reúne chaves de CT-e, tara, tpRod, tpCar e condutor', 'UFPer lista somente UFs intermediárias (Rej. 663)']
       },
       {
         id: 'nfse', type: 'nfse', step: 5, lane: 'side',
         short: 'Serviço acessório',
         papel: 'Cobra serviços municipais complementares (armazenagem, carga, descarga ou estadia).',
         momento: 'Em paralelo ou ao concluir o serviço no terminal',
-        links: ['Tributação via ISS (LC 116/2003)', 'Independente do fluxo estadual SEFAZ']
+        links: ['Padrão Nacional DPS v1.00: cTribNac (6 díg.) e NBS (9 díg.)', 'Independente do fluxo estadual SEFAZ']
       }
     ]
   },

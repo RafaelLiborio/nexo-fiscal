@@ -294,6 +294,8 @@ function parseRoute() {
 function navigate() {
   Pop.close();
   hideTip();
+  Drawer.close(true);
+  Modal.stack.slice().forEach(m => m.close());
   UI.reset();
   if (typeof clearFlowTimers === 'function') clearFlowTimers();
   document.body.classList.remove('sidebar-open');

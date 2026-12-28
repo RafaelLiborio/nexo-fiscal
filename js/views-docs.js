@@ -229,13 +229,18 @@ Views.docs = function (root, type) {
 
 /* ================= Detalhes (drawer) ================= */
 function docInfo(d) {
-  const D = DOCS[d.type];
   switch (d.type) {
-    case 'nfe': return [['Natureza da operação', d.natureza.nome, 2], ['CFOP', d.cfop], ['Série', d.serie], ['Tipo', 'Saída'], ['Finalidade', 'Normal'], ['Itens', d.itens.length], ['Valor total', fmtBRL(d.valor)]];
-    case 'nfse': return [['Serviço (LC 116)', `${d.servico.cod} · ${d.servico.desc}`, 2], ['Município de incidência', d.municipio], ['Alíquota ISS', d.aliq + '%'], ['Valor do serviço', fmtBRL(d.valor)], ['ISS', fmtBRL(d.valor * d.aliq / 100)]];
-    case 'cte': return [['Rota', `${d.origem.join('/')} → ${d.destino.join('/')}`, 2], ['Remetente', d.remetente.nome, 2], ['Destinatário', d.destinatario.nome, 2], ['Produto predominante', d.produto], ['CFOP', d.cfop], ['Peso bruto', fmtNum(d.peso) + ' kg'], ['Valor da carga', fmtBRL(d.valorCarga)], ['NF-e vinculadas', d.nfes], ['Valor do frete', fmtBRL(d.valor)]];
-    case 'mdfe': return [['Percurso', d.percurso.join(' › '), 2], ['Carregamento', d.origem.join('/')], ['Descarregamento', d.destino.join('/')], ['Veículo', `${d.veiculo.placa} · ${d.veiculo.tipo}`, 2], ['Condutor', `${d.motorista.nome} · CPF ${d.motorista.cpf}`, 2], ['CT-e vinculados', d.qtdCte], ['NF-e vinculadas', d.qtdNfe], ['Peso total', fmtNum(d.peso) + ' kg'], ['Valor da carga', fmtBRL(d.valor)]];
-    case 'ciot': return [['Contratado', `${d.parte.nome} · ${d.tipoTac}`, 2], ['RNTRC do TAC', d.motorista.rntrc], ['Veículo', d.veiculo.placa], ['Rota', `${d.origem.join('/')} → ${d.destino.join('/')}`, 2], ['Frete contratado', fmtBRL(d.valor)], ['Adiantamento', fmtBRL(d.adiantamento)], ['Pedágio (vale)', fmtBRL(d.pedagio)], ['Pagamento', d.pagamento]];
+    case 'nfe': {
+      const aliq = d.aliqIcms || icmsAliqFromSP(d.parte.uf, d.itens?.[0]?.orig || '0', false);
+      return [['Natureza da operação (natOp)', d.natureza.nome, 2], ['CFOP', d.cfop], ['Série', d.serie], ['Destino (idDest)', d.idDest === '1' ? '1 · Interna' : '2 · Interestadual'], ['Alíquota ICMS', aliq + '%'], ['Valor ICMS', fmtBRL(d.vICMS || d.valor * aliq / 100)], ['Modalidade frete', `modFrete ${d.modFrete || '0'}`], ['Valor total (vNF)', fmtBRL(d.valor)]];
+    }
+    case 'nfse': return [['Serviço (cTribNac)', `${d.servico.cod} · ${d.servico.desc}`, 2], ['Código NBS', d.servico.nbs || '106012000'], ['Município (IBGE)', `${d.municipio} (${d.cLocPrestacao || EMPRESA.ibge})`], ['Alíquota ISS', d.aliq + '%'], ['Tributação', d.tribISSQN === '3' ? 'Exportação' : 'Tributável'], ['Valor do serviço', fmtBRL(d.valor)], ['ISS', fmtBRL(d.valor * d.aliq / 100)]];
+    case 'cte': return [['Rota (IBGE)', `${d.origem[0]}/${d.origem[1]} (${ibgeOf(d.origem)}) → ${d.destino[0]}/${d.destino[1]} (${ibgeOf(d.destino)})`, 2], ['Remetente', d.remetente.nome, 2], ['Destinatário', d.destinatario.nome, 2], ['Produto predominante', d.produto], ['CFOP', d.cfop], ['Modal / tipo', `${d.modal || '01'} · tpCTe ${d.tpCTe || '0'}`], ['CST / Alíq. ICMS', `${d.cst || '00'} · ${d.aliqIcms || icmsAliqFromSP(d.destino[1], '0', true)}%`], ['Peso bruto', fmtNum(d.peso) + ' kg'], ['Valor da carga', fmtBRL(d.valorCarga)], ['Prestação (vTPrest)', fmtBRL(d.valor)]];
+    case 'mdfe': {
+      const ufPer = d.ufPer || ufPercursoOf(d.origem[1], d.destino[1]);
+      return [['UFs interm. (UFPer)', ufPer.length ? ufPer.join(' › ') : 'Direto (sem UF intermediária)', 2], ['Carregamento', `${d.origem[0]}/${d.origem[1]} (${ibgeOf(d.origem)})`], ['Descarregamento', `${d.destino[0]}/${d.destino[1]} (${ibgeOf(d.destino)})`], ['Veículo (rodo)', `${d.veiculo.placa} · Tara ${fmtNum(d.veiculo.tara || 18500)} kg · ${TIPOS_ROD[d.veiculo.tpRod] || 'Cavalo Mecânico'}`, 2], ['Condutor', `${d.motorista.nome} · CPF ${d.motorista.cpf}`, 2], ['tpEmit / tpTransp', `${d.tpEmit || '1'} · ${d.tpTransp || '1'}`], ['CT-e / NF-e', `${d.qtdCte} / ${d.qtdNfe}`], ['Peso total (qCarga)', fmtNum(d.peso) + ' kg'], ['Valor da carga', fmtBRL(d.valor)]];
+    }
+    case 'ciot': return [['Contratado (TAC)', `${d.parte.nome} · ${d.tipoTac}`, 2], ['RNTRC do TAC (8 díg.)', d.motorista.rntrc], ['Veículo / Eixos', `${d.veiculo.placa} · ${d.eixos || d.veiculo.eixos || 5} eixos`], ['Rota (IBGE)', `${d.origem[0]}/${d.origem[1]} (${ibgeOf(d.origem)}) → ${d.destino[0]}/${d.destino[1]} (${ibgeOf(d.destino)})`, 2], ['NCM 4 díg. / Distância', `${d.ncmCarga || '1201'} · ${fmtNum(d.distanciaKm || 860)} km`], ['Frete contratado', fmtBRL(d.valor)], ['Adiantamento', fmtBRL(d.adiantamento)], ['Vale-Pedágio Obrig.', fmtBRL(d.pedagio)], ['Pagamento (IPEF)', d.pagamento]];
   }
   return [];
 }
@@ -249,32 +254,115 @@ function xmlOf(d) {
   const t = (n, v, a = '') => `<span class="x-t">&lt;${n}</span>${a ? ` <span class="x-a">${a}</span>` : ''}<span class="x-t">&gt;</span><span class="x-v">${esc(v)}</span><span class="x-t">&lt;/${n}&gt;</span>`;
   const o = (n, a = '') => `<span class="x-t">&lt;${n}</span>${a ? ` <span class="x-a">${a}</span>` : ''}<span class="x-t">&gt;</span>`;
   const c = n => `<span class="x-t">&lt;/${n}&gt;</span>`;
-  const root = { nfe: 'nfeProc', nfse: 'NFSe', cte: 'cteProc', mdfe: 'mdfeProc', ciot: 'ciotProc' }[d.type];
-  const L = [];
-  L.push('<span class="x-c">&lt;?xml version="1.0" encoding="UTF-8"?&gt;</span>');
-  L.push(o(root, `versao="${d.type === 'mdfe' ? '3.00' : d.type === 'nfse' ? '1.00' : '4.00'}" xmlns="http://www.portalfiscal.inf.br/${d.type}"`));
-  L.push('  ' + o('inf' + DOCS[d.type].sigla.replace('-', ''), `Id="${d.type.toUpperCase()}${d.chave.slice(0, 20)}…"`));
-  L.push('    ' + o('ide'));
-  L.push('      ' + t('cUF', '35'));
-  L.push('      ' + t('serie', d.serie));
-  L.push('      ' + t(d.type === 'ciot' ? 'CIOT' : 'n' + DOCS[d.type].sigla.replace('-', '').slice(0, 2).toUpperCase(), d.type === 'ciot' ? d.codigo : d.numero));
-  L.push('      ' + t('dhEmi', d.emissao.toISOString().slice(0, 19) + '-03:00'));
-  L.push('      ' + t('tpAmb', App.ambiente === 'producao' ? '1' : '2'));
-  L.push('    ' + c('ide'));
-  L.push('    ' + o('emit'));
-  L.push('      ' + t('CNPJ', EMPRESA.cnpjDigits));
-  L.push('      ' + t('xNome', EMPRESA.razao));
-  L.push('      ' + t('IE', EMPRESA.ie.replace(/\D/g, '')));
-  L.push('    ' + c('emit'));
-  if (d.parte) { L.push('    ' + o('dest')); L.push('      ' + t(d.type === 'ciot' ? 'CPF' : 'CNPJ', d.parte.doc.replace(/\D/g, ''))); L.push('      ' + t('xNome', d.parte.nome)); L.push('    ' + c('dest')); }
-  if (d.type === 'nfe') d.itens.forEach((it, i) => { L.push('    ' + o('det', `nItem="${i + 1}"`)); L.push('      ' + t('xProd', it.desc)); L.push('      ' + t('NCM', it.ncm.replace(/\D/g, ''))); L.push('      ' + t('qCom', it.qtd.toFixed(4))); L.push('      ' + t('vProd', it.total.toFixed(2))); L.push('    ' + c('det')); });
-  if (d.type === 'mdfe') { L.push('    ' + o('infPercurso')); d.percurso.forEach(u => L.push('      ' + t('UFPer', u))); L.push('    ' + c('infPercurso')); L.push('    ' + t('placa', d.veiculo.placa.replace('-', ''))); }
-  if (d.type === 'cte') { L.push('    ' + t('xMunIni', d.origem[0])); L.push('    ' + t('xMunFim', d.destino[0])); L.push('    ' + t('vTPrest', d.valor.toFixed(2))); }
-  L.push('    ' + o('total')); L.push('      ' + t('vTotal', d.valor.toFixed(2))); L.push('    ' + c('total'));
-  L.push('  ' + c('inf' + DOCS[d.type].sigla.replace('-', '')));
-  L.push('  ' + o('Signature', 'xmlns="http://www.w3.org/2000/09/xmldsig#"') + '<span class="x-c">…</span>' + c('Signature'));
-  if (d.protocolo) { L.push('  ' + o('protocolo')); L.push('    ' + t('chave', d.chave)); L.push('    ' + t('nProt', d.protocolo)); L.push('    ' + t('cStat', '100')); L.push('    ' + t('xMotivo', 'Autorizado o uso')); L.push('  ' + c('protocolo')); }
-  L.push(c(root));
+  const dhEmi = d.emissao.toISOString().slice(0, 19) + '-03:00';
+  const tpAmb = App.ambiente === 'producao' ? '1' : '2';
+  const L = ['<span class="x-c">&lt;?xml version="1.0" encoding="UTF-8"?&gt;</span>'];
+
+  if (d.type === 'nfe') {
+    const aliq = d.aliqIcms || icmsAliqFromSP(d.parte.uf, d.itens?.[0]?.orig || '0', false);
+    const vICMS = d.vICMS || +(d.valor * aliq / 100).toFixed(2);
+    L.push(o('nfeProc', 'versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe"'));
+    L.push('  ' + o('NFe') + ' ' + o('infNFe', `versao="4.00" Id="NFe${d.chave}"`));
+    L.push('    ' + o('ide'));
+    L.push('      ' + t('cUF', UF_CUF[EMPRESA.uf] || '35') + ' ' + t('natOp', d.natureza.nome));
+    L.push('      ' + t('mod', '55') + ' ' + t('serie', d.serie) + ' ' + t('nNF', d.numero));
+    L.push('      ' + t('dhEmi', dhEmi) + ' ' + t('tpNF', '1') + ' ' + t('idDest', d.idDest || '2'));
+    L.push('      ' + t('cMunFG', EMPRESA.ibge) + ' ' + t('finNFe', '1') + ' ' + t('indFinal', d.indFinal || '0') + ' ' + t('indPres', d.indPres || '9') + ' ' + t('tpAmb', tpAmb));
+    L.push('    ' + c('ide'));
+    L.push('    ' + o('emit') + ' ' + t('CNPJ', EMPRESA.cnpjDigits) + ' ' + t('xNome', EMPRESA.razao) + ' ' + t('IE', EMPRESA.ie.replace(/\D/g, '')) + ' ' + t('CRT', EMPRESA.crtCod) + ' ' + c('emit'));
+    L.push('    ' + o('dest') + ' ' + t('CNPJ', d.parte.doc.replace(/\D/g, '')) + ' ' + t('xNome', d.parte.nome) + ' ' + t('indIEDest', '1') + ' ' + c('dest'));
+    d.itens.forEach((it, i) => {
+      L.push('    ' + o('det', `nItem="${i + 1}"`));
+      L.push('      ' + o('prod'));
+      L.push('        ' + t('cProd', it.cod) + ' ' + t('cEAN', it.ean || 'SEM GTIN') + ' ' + t('xProd', it.desc));
+      L.push('        ' + t('NCM', it.ncm.replace(/\D/g, '')) + ' ' + t('CFOP', it.cfop || d.cfop) + ' ' + t('uCom', it.un));
+      L.push('        ' + t('qCom', it.qtd.toFixed(4)) + ' ' + t('vUnCom', it.preco.toFixed(2)) + ' ' + t('vProd', it.total.toFixed(2)));
+      L.push('      ' + c('prod'));
+      L.push('      ' + o('imposto') + o('ICMS') + o('ICMS' + (it.cstIcms || '00')) + t('orig', it.orig || '0') + t('CST', it.cstIcms || '00') + t('pICMS', aliq.toFixed(2)) + c('ICMS' + (it.cstIcms || '00')) + c('ICMS') + c('imposto'));
+      L.push('    ' + c('det'));
+    });
+    L.push('    ' + o('total') + o('ICMSTot') + t('vBC', d.valor.toFixed(2)) + ' ' + t('vICMS', vICMS.toFixed(2)) + ' ' + t('vProd', d.valor.toFixed(2)) + ' ' + t('vNF', d.valor.toFixed(2)) + c('ICMSTot') + c('total'));
+    L.push('    ' + o('transp') + t('modFrete', d.modFrete || '0') + c('transp'));
+    L.push('    ' + o('pag') + o('detPag') + t('tPag', d.tPag || '15') + ' ' + t('vPag', d.valor.toFixed(2)) + c('detPag') + c('pag'));
+    L.push('  ' + c('infNFe') + ' ' + c('NFe'));
+    L.push('  ' + o('Signature', 'xmlns="http://www.w3.org/2000/09/xmldsig#"') + '<span class="x-c">…</span>' + c('Signature'));
+    if (d.protocolo) L.push('  ' + o('protNFe', 'versao="4.00"') + o('infProt') + t('chNFe', d.chave) + ' ' + t('nProt', d.protocolo) + ' ' + t('cStat', '100') + ' ' + t('xMotivo', 'Autorizado o uso da NF-e') + c('infProt') + c('protNFe'));
+    L.push(c('nfeProc'));
+  } else if (d.type === 'nfse') {
+    L.push(o('NFSe', 'versao="1.00" xmlns="http://www.sped.fazenda.gov.br/nfse"'));
+    L.push('  ' + o('infNFSe', `Id="NFS${d.chave}"`));
+    L.push('    ' + t('nNFSe', d.numero) + ' ' + t('xLocEmi', EMPRESA.cidade));
+    L.push('    ' + o('DPS', 'versao="1.00"') + o('infDPS', `Id="DPS${d.cLocPrestacao || EMPRESA.ibge}${EMPRESA.cnpjDigits}"`));
+    L.push('      ' + t('tpAmb', tpAmb) + ' ' + t('dhEmi', dhEmi) + ' ' + t('serie', d.serie) + ' ' + t('nDPS', d.numero) + ' ' + t('dCompet', toISO(d.emissao)));
+    L.push('      ' + o('prest') + t('CNPJ', EMPRESA.cnpjDigits) + ' ' + t('IM', EMPRESA.im.replace(/\D/g, '')) + c('prest'));
+    L.push('      ' + o('toma') + t('CNPJ', d.parte.doc.replace(/\D/g, '')) + ' ' + t('xNome', d.parte.nome) + c('toma'));
+    L.push('      ' + o('serv'));
+    L.push('        ' + o('locPrest') + t('cLocPrestacao', d.cLocPrestacao || EMPRESA.ibge) + c('locPrest'));
+    L.push('        ' + o('cServ') + t('cTribNac', d.servico.cTribNac || '110401') + ' ' + t('xDescServ', d.servico.desc) + ' ' + t('cNBS', d.servico.nbs || '106012000') + c('cServ'));
+    L.push('      ' + c('serv'));
+    L.push('      ' + o('valores') + o('vServPrest') + t('vServ', d.valor.toFixed(2)) + c('vServPrest') + o('trib') + o('tribMun') + t('tribISSQN', d.tribISSQN || '1') + ' ' + t('tpRetISSQN', d.tpRetISSQN || '1') + ' ' + t('pAliq', Number(d.aliq).toFixed(2)) + c('tribMun') + c('trib') + c('valores'));
+    L.push('    ' + c('infDPS') + c('DPS'));
+    L.push('  ' + c('infNFSe'));
+    L.push('  ' + o('Signature', 'xmlns="http://www.w3.org/2000/09/xmldsig#"') + '<span class="x-c">…</span>' + c('Signature'));
+    L.push(c('NFSe'));
+  } else if (d.type === 'cte') {
+    const aliq = d.aliqIcms || icmsAliqFromSP(d.destino[1], '0', true);
+    const vICMS = +(d.valor * aliq / 100).toFixed(2);
+    L.push(o('cteProc', 'versao="4.00" xmlns="http://www.portalfiscal.inf.br/cte"'));
+    L.push('  ' + o('CTe') + ' ' + o('infCte', `versao="4.00" Id="CTe${d.chave}"`));
+    L.push('    ' + o('ide'));
+    L.push('      ' + t('cUF', UF_CUF[EMPRESA.uf] || '35') + ' ' + t('CFOP', d.cfop) + ' ' + t('mod', '57') + ' ' + t('serie', d.serie) + ' ' + t('nCT', d.numero));
+    L.push('      ' + t('dhEmi', dhEmi) + ' ' + t('tpCTe', d.tpCTe || '0') + ' ' + t('modal', d.modal || '01') + ' ' + t('tpServ', d.tpServ || '0') + ' ' + t('tpAmb', tpAmb));
+    L.push('      ' + t('cMunIni', ibgeOf(d.origem)) + ' ' + t('xMunIni', d.origem[0]) + ' ' + t('UFIni', d.origem[1]));
+    L.push('      ' + t('cMunFim', ibgeOf(d.destino)) + ' ' + t('xMunFim', d.destino[0]) + ' ' + t('UFFim', d.destino[1]));
+    L.push('      ' + o('toma3') + t('toma', d.toma || '0') + c('toma3'));
+    L.push('    ' + c('ide'));
+    L.push('    ' + o('emit') + t('CNPJ', EMPRESA.cnpjDigits) + ' ' + t('IE', EMPRESA.ie.replace(/\D/g, '')) + ' ' + t('xNome', EMPRESA.razao) + c('emit'));
+    L.push('    ' + o('rem') + t('CNPJ', d.remetente.doc.replace(/\D/g, '')) + ' ' + t('xNome', d.remetente.nome) + c('rem'));
+    L.push('    ' + o('dest') + t('CNPJ', d.destinatario.doc.replace(/\D/g, '')) + ' ' + t('xNome', d.destinatario.nome) + c('dest'));
+    L.push('    ' + o('vPrest') + t('vTPrest', d.valor.toFixed(2)) + ' ' + t('vRec', (d.vRec || d.valor).toFixed(2)) + c('vPrest'));
+    L.push('    ' + o('imp') + o('ICMS') + o('ICMS00') + t('CST', d.cst || '00') + ' ' + t('vBC', d.valor.toFixed(2)) + ' ' + t('pICMS', aliq.toFixed(2)) + ' ' + t('vICMS', vICMS.toFixed(2)) + c('ICMS00') + c('ICMS') + c('imp'));
+    L.push('    ' + o('infCTeNorm') + o('infCarga') + t('vCarga', d.valorCarga.toFixed(2)) + ' ' + t('proPred', d.produto) + ' ' + o('infQ') + t('cUnid', d.cUnid || '01') + t('qCarga', d.peso.toFixed(4)) + c('infQ') + c('infCarga'));
+    L.push('      ' + o('infModal', 'versaoModal="4.00"') + o('rodo') + t('RNTRC', EMPRESA.rntrc) + c('rodo') + c('infModal') + c('infCTeNorm'));
+    L.push('  ' + c('infCte') + ' ' + c('CTe'));
+    L.push('  ' + o('Signature', 'xmlns="http://www.w3.org/2000/09/xmldsig#"') + '<span class="x-c">…</span>' + c('Signature'));
+    if (d.protocolo) L.push('  ' + o('protCTe', 'versao="4.00"') + o('infProt') + t('chCTe', d.chave) + ' ' + t('nProt', d.protocolo) + ' ' + t('cStat', '100') + ' ' + t('xMotivo', 'Autorizado o uso do CT-e') + c('infProt') + c('protCTe'));
+    L.push(c('cteProc'));
+  } else if (d.type === 'mdfe') {
+    const ufPer = d.ufPer || ufPercursoOf(d.origem[1], d.destino[1]);
+    const seg = d.seguradora || SEGURADORAS[0];
+    L.push(o('mdfeProc', 'versao="3.00" xmlns="http://www.portalfiscal.inf.br/mdfe"'));
+    L.push('  ' + o('MDFe') + ' ' + o('infMDFe', `versao="3.00" Id="MDFe${d.chave}"`));
+    L.push('    ' + o('ide'));
+    L.push('      ' + t('cUF', UF_CUF[EMPRESA.uf] || '35') + ' ' + t('tpEmit', d.tpEmit || '1') + ' ' + t('tpTransp', d.tpTransp || '1') + ' ' + t('mod', '58') + ' ' + t('serie', d.serie) + ' ' + t('nMDF', d.numero));
+    L.push('      ' + t('modal', '1') + ' ' + t('dhEmi', dhEmi) + ' ' + t('UFIni', d.origem[1]) + ' ' + t('UFFim', d.destino[1]) + ' ' + t('tpAmb', tpAmb));
+    L.push('      ' + o('infMunCarrega') + t('cMunCarrega', ibgeOf(d.origem)) + ' ' + t('xMunCarrega', d.origem[0]) + c('infMunCarrega'));
+    if (ufPer.length) ufPer.forEach(u => L.push('      ' + o('infPercurso') + t('UFPer', u) + c('infPercurso')));
+    else L.push('      <span class="x-c">&lt;!-- UFs limítrofes: sem tag infPercurso/UFPer (Rej. 663) --&gt;</span>');
+    L.push('    ' + c('ide'));
+    L.push('    ' + o('emit') + t('CNPJ', EMPRESA.cnpjDigits) + ' ' + t('IE', EMPRESA.ie.replace(/\D/g, '')) + ' ' + t('xNome', EMPRESA.razao) + c('emit'));
+    L.push('    ' + o('infModal', 'versaoModal="3.00"') + o('rodo') + o('infANTT') + t('RNTRC', EMPRESA.rntrc) + c('infANTT'));
+    L.push('      ' + o('veicTracao') + t('placa', d.veiculo.placa.replace('-', '')) + ' ' + t('tara', d.veiculo.tara || 18500) + ' ' + t('tpRod', d.veiculo.tpRod || '03') + ' ' + t('tpCar', d.veiculo.tpCar || '03') + ' ' + o('condutor') + t('xNome', d.motorista.nome) + ' ' + t('CPF', d.motorista.cpf.replace(/\D/g, '')) + c('condutor') + c('veicTracao'));
+    L.push('    ' + c('rodo') + c('infModal'));
+    L.push('    ' + o('seg') + o('infResp') + t('respSeg', d.respSeg || '1') + ' ' + t('CNPJ', EMPRESA.cnpjDigits) + c('infResp') + o('infSeg') + t('xSeg', seg.nome) + ' ' + t('CNPJ', seg.cnpj.replace(/\D/g, '')) + c('infSeg') + t('nApol', d.apolice || '1180045527') + ' ' + t('nAver', d.averbacao || '0001284466190') + c('seg'));
+    L.push('    ' + o('prodPred') + t('tpCarga', d.tpCarga || '01') + ' ' + t('xProd', d.produto) + c('prodPred'));
+    L.push('    ' + o('tot') + t('qCTe', d.qtdCte) + ' ' + t('qNFe', d.qtdNfe) + ' ' + t('vCarga', d.valor.toFixed(2)) + ' ' + t('cUnid', '01') + ' ' + t('qCarga', d.peso.toFixed(4)) + c('tot'));
+    L.push('  ' + c('infMDFe') + ' ' + c('MDFe'));
+    L.push('  ' + o('Signature', 'xmlns="http://www.w3.org/2000/09/xmldsig#"') + '<span class="x-c">…</span>' + c('Signature'));
+    if (d.protocolo) L.push('  ' + o('protMDFe', 'versao="3.00"') + o('infProt') + t('chMDFe', d.chave) + ' ' + t('nProt', d.protocolo) + ' ' + t('cStat', '100') + ' ' + t('xMotivo', 'Autorizado o uso do MDF-e') + c('infProt') + c('protMDFe'));
+    L.push(c('mdfeProc'));
+  } else {
+    L.push(o('operacaoTransporte', 'versao="2.0" xmlns="http://pef.antt.gov.br/ciot"'));
+    L.push('  ' + t('codigoIdentificador', d.codigo) + ' ' + t('codigoVerificador', d.verif) + ' ' + t('tipoViagem', d.tipoTac));
+    L.push('  ' + o('contratante') + t('CNPJ', EMPRESA.cnpjDigits) + ' ' + t('RNTRC', EMPRESA.rntrc) + c('contratante'));
+    L.push('  ' + o('contratado') + t('CPF', d.motorista.cpf.replace(/\D/g, '')) + ' ' + t('xNome', d.motorista.nome) + ' ' + t('RNTRC', d.motorista.rntrc) + c('contratado'));
+    L.push('  ' + o('veiculo') + t('placa', d.veiculo.placa.replace('-', '')) + ' ' + t('quantidadeEixos', d.eixos || d.veiculo.eixos || 5) + c('veiculo'));
+    L.push('  ' + o('carga') + t('NCM4', d.ncmCarga || '1201') + ' ' + t('tipoCargaANTT', d.tipoCargaAntt || 'Granel sólido') + ' ' + t('pesoKg', d.peso || 32000) + c('carga'));
+    L.push('  ' + t('origemIBGE', ibgeOf(d.origem)) + ' ' + t('destinoIBGE', ibgeOf(d.destino)) + ' ' + t('distanciaKm', d.distanciaKm || 860));
+    L.push('  ' + o('valores') + t('valorFrete', d.valor.toFixed(2)) + ' ' + t('adiantamento', d.adiantamento.toFixed(2)) + ' ' + t('valePedagioObrigatorio', d.pedagio.toFixed(2)) + c('valores'));
+    L.push('  ' + t('formaPagamento', d.pagamento) + ' ' + t('protocoloANTT', d.protocolo || '—'));
+    L.push(c('operacaoTransporte'));
+  }
   return L.map((l, i) => `<span class="ln">${i + 1}</span>${l}`).join('\n');
 }
 
@@ -415,7 +503,7 @@ const Actions = {
   },
   cancel(d) {
     const D = DOCS[d.type];
-    const prazo = { nfe: 'em até 24 horas após a autorização', cte: 'em até 7 dias após a autorização', mdfe: 'em até 24 horas, desde que não haja trânsito iniciado', nfse: 'conforme o prazo definido pelo município', ciot: 'antes do início da viagem' }[d.type];
+    const prazo = { nfe: 'em até 24 horas após a autorização', cte: 'em até 168 horas (7 dias), desde que não iniciado o transporte', mdfe: 'em até 24 horas, desde que não haja trânsito iniciado', nfse: 'conforme o prazo definido pelo município', ciot: 'antes do início da viagem' }[d.type];
     Modal.open({
       title: `Cancelar ${docTitle(d)}`, subtitle: 'O evento será transmitido e não poderá ser desfeito.', icon: 'ban', tone: 'danger', size: 'md',
       body: `<div class="callout warning">${icon('clock', 18)}<div><strong>Prazo legal</strong><span>O cancelamento de ${D.sigla} é permitido ${prazo}.</span></div></div>
@@ -510,7 +598,12 @@ const Actions = {
 function runTransmission(type, { title, onSuccess }) {
   const D = DOCS[type];
   const ver = { nfe: '4.00', cte: '4.00', mdfe: '3.00', nfse: '1.00', ciot: 'ANTT 2.0' }[type];
-  const steps = [
+  const steps = type === 'cte' ? [
+    ['Validando XML no schema oficial', 'code', `Leiaute ${ver} · regras CT-e`],
+    ['Assinando digitalmente', 'key', `Certificado ${CERT.tipo} · válido até ${fmtDate(CERT.validade)}`],
+    [`Transmissão síncrona para ${D.orgao}`, 'send', 'Conexão segura TLS 1.2 estabelecida'],
+    ['Autorização de uso recebida', 'shield', 'Protocolo retornado de forma síncrona']
+  ] : [
     ['Validando XML no schema oficial', 'code', `Leiaute ${ver} · regras de validação`],
     ['Assinando digitalmente', 'key', `Certificado ${CERT.tipo} · válido até ${fmtDate(CERT.validade)}`],
     [`Transmitindo para ${D.orgao}`, 'send', 'Conexão segura TLS 1.2 estabelecida'],
@@ -569,22 +662,26 @@ function openPreview(d) {
   const sec = (t, fields) => `<div class="pp-sec"><div class="pp-st">${t}</div><div class="pp-grid">${fields}</div></div>`;
   let content = '';
   if (d.type === 'nfe') {
-    content = sec('Destinatário / Remetente', box('Nome / Razão social', d.parte.nome, 6) + box('CNPJ', d.parte.doc, 3) + box('Data de emissão', fmtDate(d.emissao), 3) + box('Endereço', d.parte.end, 6) + box('Município', d.parte.cidade, 3) + box('UF', d.parte.uf, 1) + box('IE', d.parte.ie, 2))
-      + sec('Cálculo do imposto', box('Base ICMS', fmtBRL(d.valor), 3) + box('Valor ICMS', fmtBRL(d.valor * (d.parte.uf === 'SP' ? .18 : .12)), 3) + box('Valor dos produtos', fmtBRL(d.valor), 3) + box('Valor total da nota', fmtBRL(d.valor), 3))
-      + `<div class="pp-sec"><div class="pp-st">Dados dos produtos / serviços</div><table class="pp-tbl"><thead><tr><th>Código</th><th>Descrição</th><th>NCM</th><th>CFOP</th><th>Un</th><th class="r">Qtd</th><th class="r">V. unit.</th><th class="r">V. total</th></tr></thead><tbody>${d.itens.map(it => `<tr><td>${it.cod}</td><td>${esc(it.desc)}</td><td>${it.ncm}</td><td>${d.cfop}</td><td>${it.un}</td><td class="r">${fmtNum(it.qtd)}</td><td class="r">${moneyStr(it.preco)}</td><td class="r">${moneyStr(it.total)}</td></tr>`).join('')}</tbody></table></div>`;
+    const aliq = d.aliqIcms || icmsAliqFromSP(d.parte.uf, d.itens?.[0]?.orig || '0', false);
+    const vICMS = d.vICMS || (d.valor * aliq / 100);
+    content = sec('Destinatário / Remetente', box('Nome / Razão social', d.parte.nome, 6) + box('CNPJ', d.parte.doc, 3) + box('Data de emissão', fmtDate(d.emissao), 3) + box('Endereço', d.parte.end, 6) + box('Município / IBGE', `${d.parte.cidade} (${ibgeOf(d.parte.cidade + '/' + d.parte.uf)})`, 3) + box('UF', d.parte.uf, 1) + box('IE', d.parte.ie, 2))
+      + sec('Cálculo do imposto', box('Base ICMS', fmtBRL(d.valor), 3) + box(`Valor ICMS (${aliq}%)`, fmtBRL(vICMS), 3) + box('Valor dos produtos', fmtBRL(d.valor), 3) + box('Valor total da nota', fmtBRL(d.valor), 3))
+      + `<div class="pp-sec"><div class="pp-st">Dados dos produtos / serviços</div><table class="pp-tbl"><thead><tr><th>Código</th><th>Descrição</th><th>NCM</th><th>CST</th><th>CFOP</th><th>Un</th><th class="r">Qtd</th><th class="r">V. unit.</th><th class="r">V. total</th></tr></thead><tbody>${d.itens.map(it => `<tr><td>${it.cod}</td><td>${esc(it.desc)}</td><td>${it.ncm}</td><td>${it.orig || '0'}${it.cstIcms || '00'}</td><td>${it.cfop || d.cfop}</td><td>${it.un}</td><td class="r">${fmtNum(it.qtd)}</td><td class="r">${moneyStr(it.preco)}</td><td class="r">${moneyStr(it.total)}</td></tr>`).join('')}</tbody></table></div>`;
   } else if (d.type === 'nfse') {
     content = sec('Tomador do serviço', box('Nome / Razão social', d.parte.nome, 6) + box('CNPJ', d.parte.doc, 3) + box('Município', `${d.parte.cidade}/${d.parte.uf}`, 3))
-      + sec('Discriminação do serviço', box('Código de tributação', `${d.servico.cod} · ${d.servico.desc}`, 12) + box('Local da prestação', d.municipio, 4) + box('Alíquota', d.aliq + '%', 2) + box('Valor do serviço', fmtBRL(d.valor), 3) + box('ISS', fmtBRL(d.valor * d.aliq / 100), 3));
+      + sec('Discriminação do serviço (Padrão Nacional)', box('Código cTribNac', `${d.servico.cod} · ${d.servico.desc}`, 8) + box('Código NBS', d.servico.nbs || '106012000', 4) + box('Local prestação (IBGE)', `${d.municipio} (${d.cLocPrestacao || EMPRESA.ibge})`, 4) + box('Alíquota ISS', d.aliq + '%', 2) + box('Valor do serviço', fmtBRL(d.valor), 3) + box('ISS', fmtBRL(d.valor * d.aliq / 100), 3));
   } else if (d.type === 'cte') {
-    content = sec('Prestação', box('Início', d.origem.join('/'), 4) + box('Término', d.destino.join('/'), 4) + box('CFOP', d.cfop + ' · Prestação de serviço de transporte', 4))
+    const aliq = d.aliqIcms || icmsAliqFromSP(d.destino[1], '0', true);
+    content = sec('Prestação (CT-e 4.00)', box('Início (IBGE)', `${d.origem[0]}/${d.origem[1]} (${ibgeOf(d.origem)})`, 4) + box('Término (IBGE)', `${d.destino[0]}/${d.destino[1]} (${ibgeOf(d.destino)})`, 4) + box('CFOP / RNTRC', `${d.cfop} · RNTRC ${EMPRESA.rntrc}`, 4))
       + sec('Partes', box('Remetente', d.remetente.nome, 6) + box('Destinatário', d.destinatario.nome, 6) + box('Tomador', d.parte.nome, 6) + box('CNPJ tomador', d.parte.doc, 6))
-      + sec('Carga e valores', box('Produto predominante', d.produto, 4) + box('Peso bruto', fmtNum(d.peso) + ' kg', 2) + box('Valor da carga', fmtBRL(d.valorCarga), 3) + box('Valor da prestação', fmtBRL(d.valor), 3));
+      + sec('Carga e valores', box('Produto predominante', d.produto, 3) + box('Peso bruto', fmtNum(d.peso) + ' kg', 2) + box('Valor da carga', fmtBRL(d.valorCarga), 2) + box(`ICMS (${aliq}%)`, fmtBRL(d.valor * aliq / 100), 2) + box('vTPrest / vRec', fmtBRL(d.valor), 3));
   } else if (d.type === 'mdfe') {
-    content = sec('Modal rodoviário', box('Placa', d.veiculo.placa, 2) + box('Tipo', d.veiculo.tipo, 4) + box('Condutor', d.motorista.nome, 4) + box('CPF', d.motorista.cpf, 2))
-      + sec('Percurso e carga', box('UF carregamento', d.origem[1], 2) + box('UF descarregamento', d.destino[1], 2) + box('Percurso', d.percurso.join(' › '), 4) + box('Qtd. CT-e', d.qtdCte, 2) + box('Qtd. NF-e', d.qtdNfe, 2) + box('Peso total', fmtNum(d.peso) + ' kg', 4) + box('Valor total da carga', fmtBRL(d.valor), 4) + box('Produto predominante', d.produto, 4));
+    const ufPer = d.ufPer || ufPercursoOf(d.origem[1], d.destino[1]);
+    content = sec('Modal rodoviário', box('Placa / Tara', `${d.veiculo.placa} · ${fmtNum(d.veiculo.tara || 18500)} kg`, 3) + box('tpRod / tpCar', `${TIPOS_ROD[d.veiculo.tpRod] || 'Cavalo'} · ${TIPOS_CAR[d.veiculo.tpCar] || 'Granel'}`, 3) + box('Condutor', d.motorista.nome, 4) + box('CPF', d.motorista.cpf, 2))
+      + sec('Percurso e carga', box('UF carregamento', `${d.origem[1]} (${ibgeOf(d.origem)})`, 3) + box('UF descarregamento', `${d.destino[1]} (${ibgeOf(d.destino)})`, 3) + box('UFPer (intermediárias)', ufPer.length ? ufPer.join(' › ') : 'Direto (vizinhas)', 6) + box('Qtd. CT-e', d.qtdCte, 2) + box('Qtd. NF-e', d.qtdNfe, 2) + box('Peso total (qCarga)', fmtNum(d.peso) + ' kg', 3) + box('Valor total da carga', fmtBRL(d.valor), 3) + box('tpCarga', d.tpCarga || '01', 2));
   } else {
-    content = sec('Contratado', box('Transportador autônomo', d.parte.nome, 6) + box('CPF', d.parte.doc, 3) + box('RNTRC', d.motorista.rntrc, 3) + box('Veículo', `${d.veiculo.placa} · ${d.veiculo.tipo}`, 12))
-      + sec('Operação e pagamento', box('Origem', d.origem.join('/'), 3) + box('Destino', d.destino.join('/'), 3) + box('Forma de pagamento', d.pagamento, 3) + box('Tipo', d.tipoTac, 3) + box('Frete contratado', fmtBRL(d.valor), 3) + box('Adiantamento', fmtBRL(d.adiantamento), 3) + box('Saldo', fmtBRL(d.valor - d.adiantamento), 3) + box('Vale-pedágio', fmtBRL(d.pedagio), 3));
+    content = sec('Contratado (ANTT)', box('Transportador autônomo', d.parte.nome, 5) + box('CPF', d.parte.doc, 3) + box('RNTRC (8 díg.)', d.motorista.rntrc, 2) + box('Eixos', d.eixos || d.veiculo.eixos || 5, 2) + box('Veículo', `${d.veiculo.placa} · ${d.veiculo.tipo}`, 6) + box('NCM 4 díg. / Distância', `${d.ncmCarga || '1201'} · ${fmtNum(d.distanciaKm || 860)} km`, 6))
+      + sec('Operação e pagamento (IPEF)', box('Origem (IBGE)', `${d.origem[0]}/${d.origem[1]} (${ibgeOf(d.origem)})`, 3) + box('Destino (IBGE)', `${d.destino[0]}/${d.destino[1]} (${ibgeOf(d.destino)})`, 3) + box('Pagamento', d.pagamento, 3) + box('Tipo viagem', d.tipoTac, 3) + box('Frete contratado', fmtBRL(d.valor), 3) + box('Adiantamento', fmtBRL(d.adiantamento), 3) + box('Saldo', fmtBRL(d.valor - d.adiantamento), 3) + box('Vale-Pedágio Obrig.', fmtBRL(d.pedagio), 3));
   }
   const body = `<div class="paper-wrap"><div class="paper">
     ${hom ? '<div class="wm">SEM VALOR FISCAL</div>' : ''}${d.status === 'cancelada' ? '<div class="wm red">CANCELADO</div>' : ''}

@@ -3,8 +3,8 @@
    ========================================================== */
 const SERIES_CFG = [
   { type: 'nfe', serie: '1', prox: () => Math.max(...DB.nfe.map(x => x.numero)) + 1, obs: 'Emissão normal · Matriz Campinas/SP' },
-  { type: 'nfse', serie: 'NFS', prox: () => Math.max(...DB.nfse.map(x => x.numero)) + 1, obs: 'Padrão Nacional · DPS automática' },
-  { type: 'cte', serie: '1', prox: () => Math.max(...DB.cte.map(x => x.numero)) + 1, obs: 'Modal rodoviário · SVRS' },
+  { type: 'nfse', serie: '1', prox: () => Math.max(...DB.nfse.map(x => x.numero)) + 1, obs: 'Padrão Nacional · série DPS numérica' },
+  { type: 'cte', serie: '1', prox: () => Math.max(...DB.cte.map(x => x.numero)) + 1, obs: 'Modal rodoviário · SEFAZ-SP (síncrono)' },
   { type: 'mdfe', serie: '1', prox: () => Math.max(...DB.mdfe.map(x => x.numero)) + 1, obs: 'Unidade de carga · SVRS' },
   { type: 'ciot', serie: '—', prox: () => 'Gerado pela ANTT', obs: 'Código de 12 dígitos + verificador' }
 ];
@@ -36,10 +36,12 @@ Views.config = function (root) {
             <div class="field span-8"><label>Razão social</label><div class="input"><input id="cfgRazao" value="${esc(EMPRESA.razao)}" spellcheck="false"></div></div>
             <div class="field span-4"><label>Nome fantasia</label><div class="input"><input id="cfgFantasia" value="${esc(emp.fantasia || EMPRESA.fantasia)}" spellcheck="false"></div></div>
             <div class="field span-4"><label>CNPJ</label><div class="input"><input value="${esc(emp.cnpj || EMPRESA.cnpj)}" readonly></div></div>
-            <div class="field span-4"><label>Inscrição Estadual</label><div class="input"><input value="${esc(EMPRESA.ie)}" spellcheck="false"></div></div>
-            <div class="field span-4"><label>RNTRC (ANTT)</label><div class="input"><input id="cfgRntrc" value="${esc(EMPRESA.rntrc)}" spellcheck="false"></div></div>
-            <div class="field span-6"><label>Regime tributário</label><div id="cfgRegime"></div></div>
-            <div class="field span-6"><label>Cidade / UF</label><div class="input has-ic">${icon('mapPin', 16)}<input value="${esc((emp.cidade || EMPRESA.cidade) + '/' + (emp.uf || EMPRESA.uf))}" spellcheck="false"></div></div>
+            <div class="field span-4"><label>Inscrição Estadual (IE)</label><div class="input"><input value="${esc(EMPRESA.ie)}" spellcheck="false"></div></div>
+            <div class="field span-4"><label>Inscrição Municipal (IM)</label><div class="input"><input id="cfgIm" value="${esc(EMPRESA.im)}" spellcheck="false"></div></div>
+            <div class="field span-4"><label>RNTRC (8 dígitos · ANTT)</label><div class="input"><input id="cfgRntrc" value="${esc(EMPRESA.rntrc)}" maxlength="8" spellcheck="false"></div></div>
+            <div class="field span-4"><label>Código IBGE do município</label><div class="input"><input value="${esc(emp.ibge || EMPRESA.ibge)}" readonly></div></div>
+            <div class="field span-4"><label>Regime tributário (CRT)</label><div id="cfgRegime"></div></div>
+            <div class="field span-4"><label>Cidade / UF</label><div class="input has-ic">${icon('mapPin', 16)}<input value="${esc((emp.cidade || EMPRESA.cidade) + '/' + (emp.uf || EMPRESA.uf))}" spellcheck="false"></div></div>
             <div class="field span-12"><label>Endereço completo</label><div class="input"><input value="${esc(EMPRESA.end)}" spellcheck="false"></div></div>
           </div>
           <div class="cfg-actions">
@@ -174,7 +176,7 @@ Views.config = function (root) {
   /* montar selects customizados */
   const regSlot = $('#cfgRegime', root);
   if (regSlot) {
-    regSlot.innerHTML = UI.select({ value: st.regime, options: ['Regime Normal', 'Lucro Presumido', 'Lucro Real', 'Simples Nacional'].map(v => ({ value: v, label: v })), onChange: v => { st.regime = v; } });
+    regSlot.innerHTML = UI.select({ value: st.regime, options: ['1 · Simples Nacional', '2 · Simples Nacional (excesso)', '3 · Regime Normal', '4 · MEI'].map(v => ({ value: v, label: v })), onChange: v => { st.regime = v; } });
   }
   const ipefSlot = $('#cfgIpef', root);
   if (ipefSlot) {
@@ -193,8 +195,10 @@ Views.config = function (root) {
   const saveEmp = $('#cfgSaveEmp', root);
   if (saveEmp) saveEmp.onclick = () => {
     EMPRESA.razao = $('#cfgRazao', root).value.trim() || EMPRESA.razao;
-    EMPRESA.rntrc = $('#cfgRntrc', root).value.trim() || EMPRESA.rntrc;
+    EMPRESA.im = $('#cfgIm', root).value.trim() || EMPRESA.im;
+    EMPRESA.rntrc = $('#cfgRntrc', root).value.replace(/\D/g, '').slice(0, 8) || EMPRESA.rntrc;
     EMPRESA.crt = st.regime;
+    EMPRESA.crtCod = st.regime.split(' ')[0];
     renderSidebar();
     toast({ title: 'Configurações salvas', msg: 'Os dados fiscais da empresa foram atualizados' });
   };

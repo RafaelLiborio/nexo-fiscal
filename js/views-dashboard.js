@@ -4,7 +4,7 @@
 const SERVICES = [
   { k: 'nfe', nome: 'NF-e · Autorização', org: 'SEFAZ-SP', ms: 184, st: 'ok' },
   { k: 'nfse', nome: 'NFS-e · Emissão', org: 'Ambiente Nacional', ms: 342, st: 'ok' },
-  { k: 'cte', nome: 'CT-e · Recepção síncrona', org: 'SEFAZ Virtual RS', ms: 221, st: 'ok' },
+  { k: 'cte', nome: 'CT-e · Recepção síncrona 4.00', org: 'SEFAZ-SP', ms: 221, st: 'ok' },
   { k: 'mdfe', nome: 'MDF-e · Recepção', org: 'SEFAZ Virtual RS', ms: 1240, st: 'warn' },
   { k: 'ciot', nome: 'CIOT · Geração', org: 'ANTT / IPEF', ms: 410, st: 'ok' }
 ];
