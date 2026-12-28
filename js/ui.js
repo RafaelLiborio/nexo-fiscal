@@ -3,8 +3,18 @@
    (100% customizados: nada de select/date/alert/confirm nativos)
    ========================================================== */
 const Views = {};
-const App = { theme: localStorage.getItem('nexo-theme') || 'dark', empresa: 0, ambiente: 'homologacao', route: { name: 'dashboard' }, onDataChange: null };
+const App = {
+  theme: localStorage.getItem('nexo-theme') || 'light',
+  palette: localStorage.getItem('nexo-palette') || 'pastel',
+  empresa: 0,
+  ambiente: 'homologacao',
+  route: { name: 'dashboard' },
+  onDataChange: null
+};
+if (!['light', 'dark'].includes(App.theme)) App.theme = 'light';
+if (!['pastel', 'mono', 'ocean', 'sage'].includes(App.palette)) App.palette = 'pastel';
 document.documentElement.dataset.theme = App.theme;
+document.documentElement.dataset.palette = App.palette;
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -362,12 +372,12 @@ function donut(parts, size = 160, stroke = 18) {
   const r = (size - stroke) / 2, C = 2 * Math.PI * r, c = size / 2;
   const tot = parts.reduce((s, p) => s + p.v, 0) || 1;
   let off = 0;
-  const segs = parts.filter(p => p.v > 0).map(p => {
+  const segs = parts.filter(p => p.v > 0).map((p, idx) => {
     const len = p.v / tot * C;
-    const s = `<circle r="${r}" cx="${c}" cy="${c}" fill="none" stroke="${p.color}" stroke-width="${stroke}" stroke-dasharray="${Math.max(0, len - 3)} ${C}" stroke-dashoffset="${-off}"/>`;
+    const s = `<circle class="donut-seg" data-seg="${idx}" r="${r}" cx="${c}" cy="${c}" fill="none" stroke="${p.color}" stroke-width="${stroke}" stroke-dasharray="${Math.max(0, len - 4)} ${C}" stroke-dashoffset="${-off}"/>`;
     off += len; return s;
   }).join('');
-  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" class="donut"><circle r="${r}" cx="${c}" cy="${c}" fill="none" stroke="var(--track)" stroke-width="${stroke}"/><g transform="rotate(-90 ${c} ${c})">${segs}</g></svg>`;
+  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" class="donut"><circle r="${r}" cx="${c}" cy="${c}" fill="none" stroke="var(--cb-well)" stroke-width="${stroke}"/><g transform="rotate(-90 ${c} ${c})">${segs}</g></svg>`;
 }
 
 /* ---------------- Delegação global ---------------- */

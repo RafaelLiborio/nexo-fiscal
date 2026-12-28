@@ -1,23 +1,22 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-theme="dark">
+<html lang="pt-BR" data-theme="light" data-palette="pastel">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nexo Fiscal · Central de Documentos Fiscais Eletrônicos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
 </head>
-<body>
-  <div class="bg-glow" aria-hidden="true"></div>
+<body class="cb">
+  <div class="cb-mesh" aria-hidden="true"><i></i><i></i><i></i></div>
 
-  <div class="app">
-    <aside class="sidebar" id="sidebar"></aside>
-    <div class="scrim" id="scrim"></div>
+  <div class="app cb-shell">
+    <nav class="dock" id="dock" aria-label="Ferramentas"></nav>
     <div class="main">
       <header class="topbar" id="topbar"></header>
-      <main class="view" id="view"></main>
+      <main class="view cb-scroll" id="view"></main>
     </div>
   </div>
 

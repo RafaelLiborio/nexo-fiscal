@@ -29,7 +29,41 @@ Views.config = function (root) {
   const renderTab = () => {
     if (st.tab === 'empresa') {
       const emp = EMPRESAS[App.empresa] || EMPRESA;
+      if (st.tab === 'aparencia') {
       return `<div class="cfg-grid">
+        <section class="card span-5">
+          <div class="card-head"><div><h3>Modo de exibição</h3><p>Alterne entre tema claro e escuro instantaneamente</p></div></div>
+          <div class="cfg-block">
+            <div class="env-row flat">
+              <div>
+                <strong>Tema atual: ${App.theme === 'dark' ? 'Escuro' : 'Claro'}</strong>
+                <p class="muted">As cores e o contraste são ajustados em todas as telas.</p>
+              </div>
+              ${UI.seg({ field: 'cfgTheme', value: App.theme, options: [{ value: 'light', label: 'Claro', icon: 'sun' }, { value: 'dark', label: 'Escuro', icon: 'moon' }] })}
+            </div>
+          </div>
+        </section>
+
+        <section class="card span-7">
+          <div class="card-head"><div><h3>Paleta de cores</h3><p>Escolha o visual inspirado no sistema Corbel</p></div></div>
+          <div class="pal-picker">
+            ${PALETTES.map(p => `
+              <button type="button" class="pal-card ${App.palette === p.id ? 'active' : ''}" data-pal="${p.id}">
+                <span class="pal-swatch">
+                  ${p.swatches.map(c => `<i style="background:${c}"></i>`).join('')}
+                </span>
+                <span class="pal-meta">
+                  <strong>${esc(p.label)}</strong>
+                  <small>${esc(p.hint)}</small>
+                </span>
+                ${App.palette === p.id ? `<span class="pal-chk">${icon('check', 13)}</span>` : ''}
+              </button>`).join('')}
+          </div>
+        </section>
+      </div>`;
+    }
+
+    return `<div class="cfg-grid">
         <section class="card span-8">
           <div class="card-head"><div><h3>Dados do emitente</h3><p>Informações utilizadas na assinatura e impressão de todos os documentos auxiliares</p></div></div>
           <div class="fgrid">
@@ -63,7 +97,41 @@ Views.config = function (root) {
     }
 
     if (st.tab === 'certificado') {
+      if (st.tab === 'aparencia') {
       return `<div class="cfg-grid">
+        <section class="card span-5">
+          <div class="card-head"><div><h3>Modo de exibição</h3><p>Alterne entre tema claro e escuro instantaneamente</p></div></div>
+          <div class="cfg-block">
+            <div class="env-row flat">
+              <div>
+                <strong>Tema atual: ${App.theme === 'dark' ? 'Escuro' : 'Claro'}</strong>
+                <p class="muted">As cores e o contraste são ajustados em todas as telas.</p>
+              </div>
+              ${UI.seg({ field: 'cfgTheme', value: App.theme, options: [{ value: 'light', label: 'Claro', icon: 'sun' }, { value: 'dark', label: 'Escuro', icon: 'moon' }] })}
+            </div>
+          </div>
+        </section>
+
+        <section class="card span-7">
+          <div class="card-head"><div><h3>Paleta de cores</h3><p>Escolha o visual inspirado no sistema Corbel</p></div></div>
+          <div class="pal-picker">
+            ${PALETTES.map(p => `
+              <button type="button" class="pal-card ${App.palette === p.id ? 'active' : ''}" data-pal="${p.id}">
+                <span class="pal-swatch">
+                  ${p.swatches.map(c => `<i style="background:${c}"></i>`).join('')}
+                </span>
+                <span class="pal-meta">
+                  <strong>${esc(p.label)}</strong>
+                  <small>${esc(p.hint)}</small>
+                </span>
+                ${App.palette === p.id ? `<span class="pal-chk">${icon('check', 13)}</span>` : ''}
+              </button>`).join('')}
+          </div>
+        </section>
+      </div>`;
+    }
+
+    return `<div class="cfg-grid">
         <section class="card span-7">
           <div class="card-head">
             <div><h3>Certificado digital A1</h3><p>Arquivo criptográfico para assinatura de NF-e, NFS-e, CT-e e MDF-e</p></div>
@@ -96,7 +164,41 @@ Views.config = function (root) {
     }
 
     if (st.tab === 'ambiente') {
+      if (st.tab === 'aparencia') {
       return `<div class="cfg-grid">
+        <section class="card span-5">
+          <div class="card-head"><div><h3>Modo de exibição</h3><p>Alterne entre tema claro e escuro instantaneamente</p></div></div>
+          <div class="cfg-block">
+            <div class="env-row flat">
+              <div>
+                <strong>Tema atual: ${App.theme === 'dark' ? 'Escuro' : 'Claro'}</strong>
+                <p class="muted">As cores e o contraste são ajustados em todas as telas.</p>
+              </div>
+              ${UI.seg({ field: 'cfgTheme', value: App.theme, options: [{ value: 'light', label: 'Claro', icon: 'sun' }, { value: 'dark', label: 'Escuro', icon: 'moon' }] })}
+            </div>
+          </div>
+        </section>
+
+        <section class="card span-7">
+          <div class="card-head"><div><h3>Paleta de cores</h3><p>Escolha o visual inspirado no sistema Corbel</p></div></div>
+          <div class="pal-picker">
+            ${PALETTES.map(p => `
+              <button type="button" class="pal-card ${App.palette === p.id ? 'active' : ''}" data-pal="${p.id}">
+                <span class="pal-swatch">
+                  ${p.swatches.map(c => `<i style="background:${c}"></i>`).join('')}
+                </span>
+                <span class="pal-meta">
+                  <strong>${esc(p.label)}</strong>
+                  <small>${esc(p.hint)}</small>
+                </span>
+                ${App.palette === p.id ? `<span class="pal-chk">${icon('check', 13)}</span>` : ''}
+              </button>`).join('')}
+          </div>
+        </section>
+      </div>`;
+    }
+
+    return `<div class="cfg-grid">
         <section class="card span-12">
           <div class="card-head">
             <div><h3>Ambiente de transmissão</h3><p>Define se as emissões têm validade jurídica ou são apenas para demonstração e testes</p></div>
@@ -129,6 +231,40 @@ Views.config = function (root) {
             <div class="sw-item"><div><strong>Contingência automática</strong><small>Ativar SVC-AN/RS se a SEFAZ cair</small></div>${UI.toggle({ on: st.autoCont, field: 'autoCont' })}</div>
             <div class="sw-item"><div><strong>Encerramento automático MDF-e</strong><small>Sugerir baixa ao confirmar entrega</small></div>${UI.toggle({ on: st.autoEnc, field: 'autoEnc' })}</div>
             <div class="sw-item"><div><strong>Envio automático ao cliente</strong><small>Disparar XML e PDF após autorizar</small></div>${UI.toggle({ on: st.autoMail, field: 'autoMail' })}</div>
+          </div>
+        </section>
+      </div>`;
+    }
+
+    if (st.tab === 'aparencia') {
+      return `<div class="cfg-grid">
+        <section class="card span-5">
+          <div class="card-head"><div><h3>Modo de exibição</h3><p>Alterne entre tema claro e escuro instantaneamente</p></div></div>
+          <div class="cfg-block">
+            <div class="env-row flat">
+              <div>
+                <strong>Tema atual: ${App.theme === 'dark' ? 'Escuro' : 'Claro'}</strong>
+                <p class="muted">As cores e o contraste são ajustados em todas as telas.</p>
+              </div>
+              ${UI.seg({ field: 'cfgTheme', value: App.theme, options: [{ value: 'light', label: 'Claro', icon: 'sun' }, { value: 'dark', label: 'Escuro', icon: 'moon' }] })}
+            </div>
+          </div>
+        </section>
+
+        <section class="card span-7">
+          <div class="card-head"><div><h3>Paleta de cores</h3><p>Escolha o visual inspirado no sistema Corbel</p></div></div>
+          <div class="pal-picker">
+            ${PALETTES.map(p => `
+              <button type="button" class="pal-card ${App.palette === p.id ? 'active' : ''}" data-pal="${p.id}">
+                <span class="pal-swatch">
+                  ${p.swatches.map(c => `<i style="background:${c}"></i>`).join('')}
+                </span>
+                <span class="pal-meta">
+                  <strong>${esc(p.label)}</strong>
+                  <small>${esc(p.hint)}</small>
+                </span>
+                ${App.palette === p.id ? `<span class="pal-chk">${icon('check', 13)}</span>` : ''}
+              </button>`).join('')}
           </div>
         </section>
       </div>`;
@@ -167,7 +303,7 @@ Views.config = function (root) {
   </div>
   <div class="card cfg-tabs-bar">
     <div class="tabs line">
-      ${[['empresa', 'Empresa e filiais', 'building'], ['certificado', 'Certificado digital', 'key'], ['ambiente', 'Ambiente e séries', 'server'], ['integracoes', 'Integrações', 'plug']].map(([k, l, ic]) =>
+      ${[['empresa', 'Empresa e filiais', 'building'], ['certificado', 'Certificado digital', 'key'], ['ambiente', 'Ambiente e séries', 'server'], ['integracoes', 'Integrações', 'plug'], ['aparencia', 'Aparência', 'palette']].map(([k, l, ic]) =>
         `<button type="button" class="${st.tab === k ? 'active' : ''}" data-ctab="${k}">${icon(ic, 15)}${l}</button>`).join('')}
     </div>
   </div>
@@ -253,6 +389,15 @@ Views.config = function (root) {
     App.ambiente = target;
     renderTopbar(); renderSidebar(); Views.config(root);
     toast({ title: `Ambiente alterado para ${target === 'producao' ? 'Produção' : 'Homologação'}`, tone: target === 'producao' ? 'warning' : 'info' });
+  });
+
+  const themeSeg = root.querySelector('[data-field="cfgTheme"]');
+  if (themeSeg) themeSeg.addEventListener('ui-seg', e => {
+    setTheme(e.detail.value, e.currentTarget);
+  });
+
+  root.querySelectorAll('.pal-card[data-pal]').forEach(b => b.onclick = () => {
+    setPalette(b.dataset.pal);
   });
 
   $('#cfgBody', root).addEventListener('ui-toggle', e => {
