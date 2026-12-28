@@ -5,14 +5,14 @@
 const Views = {};
 const App = {
   theme: localStorage.getItem('nexo-theme') || 'light',
-  palette: localStorage.getItem('nexo-palette') || 'pastel',
+  palette: localStorage.getItem('nexo-palette-v2') || 'mono',
   empresa: 0,
   ambiente: 'homologacao',
   route: { name: 'dashboard' },
   onDataChange: null
 };
 if (!['light', 'dark'].includes(App.theme)) App.theme = 'light';
-if (!['pastel', 'mono', 'ocean', 'sage'].includes(App.palette)) App.palette = 'pastel';
+if (!['pastel', 'mono', 'ocean', 'sage'].includes(App.palette)) App.palette = 'mono';
 document.documentElement.dataset.theme = App.theme;
 document.documentElement.dataset.palette = App.palette;
 
@@ -75,7 +75,8 @@ const Pop = {
     p.className = 'pop ' + (opt.cls || '');
     p.innerHTML = html;
     $('#layer-pop').appendChild(p);
-    if (opt.width) p.style.minWidth = opt.width + 'px';
+    if (opt.width) p.style.minWidth = Math.min(opt.width, innerWidth - 16) + 'px';
+    p.style.maxWidth = (innerWidth - 16) + 'px';
     this.el = p; this.anchor = anchor; this.opt = opt;
     anchor.classList.add('is-open');
     opt.onMount && opt.onMount(p);
@@ -133,7 +134,7 @@ function openSelect(btn) {
   };
   const html = `${o.searchable ? `<div class="pop-search">${icon('search', 15)}<input placeholder="Buscar…" autocomplete="off" spellcheck="false"></div>` : ''}<div class="opt-list">${render()}</div>`;
   Pop.open(btn, html, {
-    width: Math.max(btn.offsetWidth, o.popWidth || 0), cls: 'pop-select', align: o.align,
+    width: Math.min(Math.max(btn.offsetWidth, o.popWidth || 0), innerWidth - 16), cls: 'pop-select', align: o.align,
     onMount(p) {
       const inp = $('.pop-search input', p), box = $('.opt-list', p);
       const choose = i => {

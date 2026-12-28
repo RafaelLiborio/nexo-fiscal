@@ -3,8 +3,8 @@
    Floating Dock (esquerda desktop / base mobile) + Top PillTabs
    ========================================================== */
 const PALETTES = [
-  { id: 'pastel', label: 'Pastel', hint: 'Céu, menta, limão e coral', swatches: ['#a9d2f1', '#a7e1ca', '#f1e08f', '#f6b4a3'] },
   { id: 'mono', label: 'Mono', hint: 'Preto, grafite e papel', swatches: ['#121212', '#6a6a66', '#d2d2cd', '#ffffff'] },
+  { id: 'pastel', label: 'Pastel', hint: 'Céu, menta, limão e coral', swatches: ['#a9d2f1', '#a7e1ca', '#f1e08f', '#f6b4a3'] },
   { id: 'ocean', label: 'Ocean', hint: 'Azuis e cianos profundos', swatches: ['#173f5f', '#2a6f9a', '#9fcbef', '#9fdce0'] },
   { id: 'sage', label: 'Sage', hint: 'Verdes sálvia e areia', swatches: ['#234a3a', '#2f6b4f', '#bfe0c4', '#ece2a8'] }
 ];
@@ -184,6 +184,20 @@ function positionPillThumb(nav, instant = false) {
     thumb.getBoundingClientRect();
     thumb.style.transition = '';
   }
+  if (nav.scrollWidth > nav.clientWidth && innerWidth <= 1180) {
+    const targetLeft = Math.max(0, x - (nav.clientWidth - w) / 2);
+    nav.scrollTo({ left: targetLeft, behavior: instant ? 'auto' : 'smooth' });
+  }
+}
+
+let _pillRO = null;
+function bindPillObserver(nav) {
+  if (_pillRO) { _pillRO.disconnect(); _pillRO = null; }
+  if (!nav || typeof ResizeObserver === 'undefined') return;
+  _pillRO = new ResizeObserver(() => positionPillThumb(nav, true));
+  _pillRO.observe(nav);
+  const tb = $('#topbar');
+  if (tb) _pillRO.observe(tb);
 }
 
 function updateTopTabs() {
@@ -256,7 +270,11 @@ function renderTopbar() {
     <button type="button" class="cb-av owner-av" id="btnOwner" style="--h:210" data-tip="Marina Andrade · Configurações">MA</button>
   </div>`;
 
-  requestAnimationFrame(() => positionPillThumb($('#pillTabs', tb), true));
+  requestAnimationFrame(() => {
+    const nav = $('#pillTabs', tb);
+    positionPillThumb(nav, true);
+    bindPillObserver(nav);
+  });
 
   $('#empSwitch', tb).onclick = e => UI.menu(e.currentTarget, [
     { header: 'Empresa / filial ativa' },
@@ -299,7 +317,7 @@ function setPalette(pal) {
   if (!PALETTES.some(p => p.id === pal)) return;
   App.palette = pal;
   document.documentElement.dataset.palette = pal;
-  localStorage.setItem('nexo-palette', pal);
+  localStorage.setItem('nexo-palette-v2', pal);
   renderSidebar();
   renderTopbar();
   if (App.route.name === 'config') Views.config($('#view'));
