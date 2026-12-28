@@ -366,12 +366,14 @@ function xmlOf(d) {
   return L.map((l, i) => `<span class="ln">${i + 1}</span>${l}`).join('\n');
 }
 
+/* ================= Detalhes (modal centralizado) ================= */
+const ActiveDocModal = { doc: null, redraw: null, ref: null };
+
 function openDoc(d) {
   if (!d) return;
+  if (ActiveDocModal.ref && !ActiveDocModal.ref.closed) ActiveDocModal.ref.close();
   const D = DOCS[d.type];
   let tab = 'resumo';
-  const el = Drawer.open();
-  el.style.setProperty('--accent', D.color);
   const tabContent = () => {
     if (tab === 'resumo') {
       const parties = docParties(d);
@@ -384,43 +386,62 @@ function openDoc(d) {
       : `<div class="empty sm"><div class="empty-art">${icon('history', 24)}</div><strong>Nenhum evento registrado</strong><span>Cancelamentos, cartas de correção e encerramentos aparecerão aqui.</span></div>`;
     if (tab === 'xml') return `<div class="xml-box"><div class="xml-head"><span>${icon('code', 15)} ${d.type === 'ciot' ? 'comprovante' : d.chave.slice(0, 12) + '…'}-proc.xml</span><button class="btn ghost sm" data-act="copyxml">${icon('copy', 14)}Copiar</button></div><pre>${xmlOf(d)}</pre></div>`;
   };
+  let modalEl = null;
   const draw = () => {
-    el.innerHTML = `
+    if (!modalEl) return;
+    modalEl.innerHTML = `
     <div class="dr-head">
       <div class="dr-title"><div class="doc-badge sm">${icon(D.icon, 20)}</div><div><div class="eyebrow">${D.nome}</div><h3>${docTitle(d)}</h3></div></div>
-      <button class="icon-btn" data-drawer-close>${icon('x', 18)}</button>
+      <button type="button" class="icon-btn" data-close aria-label="Fechar">${icon('x', 18)}</button>
     </div>
     <div class="dr-scroll">
       <div class="dr-status">${chip(d.type, d.status)}<span class="muted">${icon('clock', 14)}Emitido em ${fmtDT(d.emissao)}</span></div>
-      ${d.status === 'rejeitada' ? `<div class="callout danger">${icon('alert', 18)}<div><strong>Documento rejeitado</strong><span>${esc(d.motivo)}</span></div><button class="btn sm danger-soft" data-act="retransmit">Corrigir</button></div>` : ''}
-      ${d.status === 'processando' ? `<div class="callout info">${icon('clock', 18)}<div><strong>Aguardando retorno do órgão</strong><span>O lote foi recebido por ${D.orgao} e está em processamento.</span></div><button class="btn sm soft" data-act="consult">Consultar</button></div>` : ''}
-      ${(d.type === 'mdfe' || d.type === 'ciot') && d.status === 'autorizada' ? `<div class="callout warning">${icon('flag', 18)}<div><strong>${d.type === 'mdfe' ? 'Manifesto em trânsito' : 'Operação em andamento'}</strong><span>Encerre ${d.type === 'mdfe' ? 'o MDF-e' : 'o CIOT'} após a conclusão da entrega.</span></div><button class="btn sm soft" data-act="encerrar">Encerrar</button></div>` : ''}
-      <div class="key-card"><div><small>${d.type === 'ciot' ? 'Código CIOT' : 'Chave de acesso'}</small><code>${fmtChave(d)}</code>${d.protocolo ? `<span class="muted">Protocolo ${d.protocolo}</span>` : ''}</div><button class="icon-btn bordered" data-act="copy" data-tip="Copiar">${icon('copy', 16)}</button></div>
-      <div class="tabs line" data-dtabs>${[['resumo', 'Resumo'], ['timeline', 'Linha do tempo'], ['eventos', `Eventos${d.events.length ? ` <span class="count">${d.events.length}</span>` : ''}`], ['xml', 'XML']].map(([k, l]) => `<button class="${tab === k ? 'active' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
+      ${d.status === 'rejeitada' ? `<div class="callout danger">${icon('alert', 18)}<div><strong>Documento rejeitado</strong><span>${esc(d.motivo)}</span></div><button type="button" class="btn sm danger-soft" data-act="retransmit">Corrigir</button></div>` : ''}
+      ${d.status === 'processando' ? `<div class="callout info">${icon('clock', 18)}<div><strong>Aguardando retorno do órgão</strong><span>O lote foi recebido por ${D.orgao} e está em processamento.</span></div><button type="button" class="btn sm soft" data-act="consult">Consultar</button></div>` : ''}
+      ${(d.type === 'mdfe' || d.type === 'ciot') && d.status === 'autorizada' ? `<div class="callout warning">${icon('flag', 18)}<div><strong>${d.type === 'mdfe' ? 'Manifesto em trânsito' : 'Operação em andamento'}</strong><span>Encerre ${d.type === 'mdfe' ? 'o MDF-e' : 'o CIOT'} após a conclusão da entrega.</span></div><button type="button" class="btn sm soft" data-act="encerrar">Encerrar</button></div>` : ''}
+      <div class="key-card"><div><small>${d.type === 'ciot' ? 'Código CIOT' : 'Chave de acesso'}</small><code>${fmtChave(d)}</code>${d.protocolo ? `<span class="muted">Protocolo ${d.protocolo}</span>` : ''}</div><button type="button" class="icon-btn bordered" data-act="copy" data-tip="Copiar">${icon('copy', 16)}</button></div>
+      <div class="tabs line" data-dtabs>${[['resumo', 'Resumo'], ['timeline', 'Linha do tempo'], ['eventos', `Eventos${d.events.length ? ` <span class="count">${d.events.length}</span>` : ''}`], ['xml', 'XML']].map(([k, l]) => `<button type="button" class="${tab === k ? 'active' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
       <div class="dr-body">${tabContent()}</div>
     </div>
     <div class="dr-foot">
-      <button class="btn ghost" data-act="xml">${icon('download', 16)}XML</button>
-      <button class="btn ghost" data-act="print">${icon('printer', 16)}${D.aux}</button>
-      <button class="btn primary accent" data-act="more">Mais ações${icon('chevUp', 15)}</button>
+      <button type="button" class="btn ghost" data-act="xml">${icon('download', 16)}XML</button>
+      <button type="button" class="btn ghost" data-act="print">${icon('printer', 16)}${D.aux}</button>
+      <button type="button" class="btn primary accent" data-act="more">Mais ações${icon('chevUp', 15)}</button>
     </div>`;
   };
-  el.addEventListener('click', e => {
-    const t = e.target.closest('[data-t]');
-    if (t) { tab = t.dataset.t; draw(); return; }
-    const a = e.target.closest('[data-act]'); if (!a) return;
-    const k = a.dataset.act;
-    if (k === 'copy') copyText(d.type === 'ciot' ? docNumber(d) : d.chave, d.type === 'ciot' ? 'Código CIOT copiado' : 'Chave de acesso copiada');
-    if (k === 'copyxml') toast({ title: 'XML copiado', tone: 'info', duration: 2200 });
-    if (k === 'xml') Actions.xml(d);
-    if (k === 'print') Actions.print(d);
-    if (k === 'retransmit') Actions.retransmit(d);
-    if (k === 'consult') Actions.consult(d);
-    if (k === 'encerrar') Actions.encerrar(d);
-    if (k === 'more') UI.menu(a, docActions(d).filter(x => x.label !== 'Visualizar detalhes'), { up: true, width: 240 });
+  const ref = Modal.open({
+    hideHeader: true,
+    size: 'lg doc-modal',
+    accent: D.color,
+    onMount(m) {
+      modalEl = m;
+      m.addEventListener('click', e => {
+        const t = e.target.closest('[data-t]');
+        if (t) { tab = t.dataset.t; draw(); return; }
+        const a = e.target.closest('[data-act]'); if (!a) return;
+        const k = a.dataset.act;
+        if (k === 'copy') copyText(d.type === 'ciot' ? docNumber(d) : d.chave, d.type === 'ciot' ? 'Código CIOT copiado' : 'Chave de acesso copiada');
+        if (k === 'copyxml') toast({ title: 'XML copiado', tone: 'info', duration: 2200 });
+        if (k === 'xml') Actions.xml(d);
+        if (k === 'print') Actions.print(d);
+        if (k === 'retransmit') Actions.retransmit(d);
+        if (k === 'consult') Actions.consult(d);
+        if (k === 'encerrar') Actions.encerrar(d);
+        if (k === 'more') UI.menu(a, docActions(d).filter(x => x.label !== 'Visualizar detalhes'), { up: true, width: 240 });
+      });
+      draw();
+    },
+    onClose() {
+      if (ActiveDocModal.ref === ref) {
+        ActiveDocModal.doc = null;
+        ActiveDocModal.redraw = null;
+        ActiveDocModal.ref = null;
+      }
+    }
   });
-  Drawer.doc = d; Drawer.redraw = draw;
-  draw();
+  ActiveDocModal.doc = d;
+  ActiveDocModal.redraw = draw;
+  ActiveDocModal.ref = ref;
 }
 
 /* ================= Ações ================= */
@@ -453,6 +474,7 @@ function addEvent(d, ev) {
 function afterChange(d) {
   App.onDataChange && App.onDataChange();
   renderSidebar();
+  if (ActiveDocModal.doc === d && ActiveDocModal.redraw) ActiveDocModal.redraw();
   if (Drawer.doc === d && Drawer.redraw) Drawer.redraw();
 }
 function textareaField(id, label, ph, max = 255) {
@@ -1375,21 +1397,490 @@ function renderExtratoCiot(d) {
   <div class="a4-meta-foot"><span>DATA E HORA DA IMPRESSÃO: ${fmtDate(TODAY)} ${fmtTime(TODAY)}:00</span><span>Nexo Fiscal · Padrão ANTT / IPEF</span></div>`;
 }
 
+/* ================= Impressora Térmica Fiscal (Receipt Printer) ================= */
+const RP_MODES = [
+  { id: 'via1', label: '1ª Via', tag: '1ª VIA · CLIENTE / TOMADOR' },
+  { id: 'via2', label: '2ª Via', tag: '2ª VIA · CONTABILIDADE / ARQ.' },
+  { id: 'simp', label: 'Simplif.', tag: 'RESUMIDO · CONFERÊNCIA' },
+  { id: 'comp', label: 'Completa', tag: 'COMPLETA · DADOS FISCAIS' }
+];
+
+function rpBarcodeSvg(seed, width = 236, height = 34) {
+  const src = String(seed || '35261200000000000000').replace(/\D/g, '').padEnd(44, '7').slice(0, 44);
+  const bars = [];
+  let x = 0;
+  for (let i = 0; i < src.length; i++) {
+    const n = +src[i] || 0;
+    const bw = 1 + (n % 3);
+    const sw = 1 + ((n >> 1) % 2);
+    bars.push(`<rect x="${x}" y="0" width="${bw}" height="${height}"/>`);
+    x += bw + sw;
+  }
+  return `<svg class="rp-barcode" viewBox="0 0 ${Math.max(x, 10)} ${height}" width="100%" height="${height}" preserveAspectRatio="none" aria-hidden="true"><g fill="#23221f">${bars.join('')}</g></svg>`;
+}
+
+const rpRow = (l, v, cls = '') => `<div class="rp-row ${cls}"><span>${l}</span><b>${v}</b></div>`;
+const rpSep = () => `<div class="rp-sep"></div>`;
+
+function rpDisplayTotal(d) {
+  if (d.type === 'nfse') {
+    const irrf = d.irrf ?? +(d.valor * 0.015).toFixed(2);
+    const pis = d.pis ?? +(d.valor * 0.0065).toFixed(2);
+    const cofins = d.cofins ?? +(d.valor * 0.03).toFixed(2);
+    const csll = d.csll ?? +(d.valor * 0.01).toFixed(2);
+    const inss = d.inss ?? 0;
+    return Math.max(0, d.valor - (irrf + pis + cofins + csll + inss));
+  }
+  if (d.type === 'ciot') return d.valor + (d.pedagio || 0);
+  return d.valor;
+}
+
+function renderThermalReceipt(d, mode = 'comp') {
+  const D = DOCS[d.type];
+  const M = RP_MODES.find(x => x.id === mode) || RP_MODES[3];
+  const isSimp = mode === 'simp';
+  const isHom = App.ambiente === 'homologacao';
+  const isCanc = d.status === 'cancelada';
+
+  const banner = isCanc
+    ? `<div class="rp-banner is-canc">DOCUMENTO CANCELADO</div>`
+    : isHom
+      ? `<div class="rp-banner">SEM VALOR FISCAL · HOMOLOGAÇÃO</div>`
+      : '';
+
+  let body = '';
+  let footerNote = `Consulta: ${D.orgao}`;
+  let qrSeed = '';
+
+  if (d.type === 'nfe') {
+    const aliq = d.aliqIcms || icmsAliqFromSP(d.parte.uf, d.itens?.[0]?.orig || '0', false);
+    const vProd = d.itens.reduce((s, it) => s + it.total, 0);
+    const vIcms = d.vICMS || +(vProd * aliq / 100).toFixed(2);
+    const vFrete = d.frete || 0, vSeg = d.seguro || 0, vDesc = d.desconto || 0;
+    body = `
+      <div class="rp-block">
+        <div class="rp-k">DESTINATÁRIO</div>
+        <div><strong>${esc(d.parte.nome)}</strong></div>
+        <div>${esc(d.parte.doc)} · ${esc(d.parte.cidade)}/${d.parte.uf}</div>
+      </div>
+      <div class="rp-block">
+        <div class="rp-k">NATUREZA DA OPERAÇÃO</div>
+        <div>${esc(d.natureza.nome)}</div>
+      </div>
+      ${rpRow('CFOP / DESTINO', `${d.cfop} · idDest ${d.idDest || '2'}`)}
+      ${rpSep()}
+      <div class="rp-k">ITENS DA NOTA (${d.itens.length})</div>
+      ${d.itens.map(it => `
+        <div class="rp-item">
+          <div class="rp-row"><span>${fmtNum(it.qtd)} ${it.un} ${esc(it.desc)}</span><b>${moneyStr(it.total)}</b></div>
+          ${!isSimp ? `<div class="rp-sub">NCM ${it.ncm.replace(/\D/g, '')} · CFOP ${it.cfop || d.cfop} · CST ${it.orig || '0'}${it.cstIcms || '00'}</div>` : ''}
+        </div>`).join('')}
+      ${rpSep()}
+      ${rpRow('Subtotal produtos', moneyStr(vProd))}
+      ${vFrete ? rpRow('Frete', moneyStr(vFrete)) : ''}
+      ${vSeg ? rpRow('Seguro', moneyStr(vSeg)) : ''}
+      ${vDesc ? rpRow('Desconto', '-' + moneyStr(vDesc)) : ''}
+      ${rpRow(`ICMS (${aliq}%)`, moneyStr(vIcms))}
+      ${rpRow('TOTAL NF-e', fmtBRL(d.valor), 'rp-total')}`;
+    footerNote = 'www.nfe.fazenda.gov.br/portal';
+    qrSeed = d.chave;
+  } else if (d.type === 'nfse') {
+    const iss = +(d.valor * d.aliq / 100).toFixed(2);
+    const irrf = d.irrf ?? +(d.valor * 0.015).toFixed(2);
+    const pis = d.pis ?? +(d.valor * 0.0065).toFixed(2);
+    const cofins = d.cofins ?? +(d.valor * 0.03).toFixed(2);
+    const csll = d.csll ?? +(d.valor * 0.01).toFixed(2);
+    const inss = d.inss ?? 0;
+    const ret = +(irrf + pis + cofins + csll + inss).toFixed(2);
+    const liq = Math.max(0, d.valor - ret);
+    body = `
+      <div class="rp-block">
+        <div class="rp-k">TOMADOR DO SERVIÇO</div>
+        <div><strong>${esc(d.parte.nome)}</strong></div>
+        <div>${esc(d.parte.doc)} · ${esc(d.parte.cidade)}/${d.parte.uf}</div>
+      </div>
+      ${rpSep()}
+      <div class="rp-block">
+        <div class="rp-k">SERVIÇO (${d.servico.cTribNac || '160201'})</div>
+        <div>${esc(d.servico.desc)}</div>
+        ${!isSimp ? `<div class="rp-sub">NBS ${d.servico.nbs || '106012000'} · IBGE ${d.cLocPrestacao || EMPRESA.ibge}</div>` : ''}
+      </div>
+      ${rpSep()}
+      ${rpRow('Valor do serviço', moneyStr(d.valor))}
+      ${rpRow(`ISSQN (${d.aliq}%)`, moneyStr(iss))}
+      ${!isSimp ? rpRow('IRRF retido', moneyStr(irrf)) : ''}
+      ${!isSimp ? rpRow('PIS / COFINS / CSLL', moneyStr(pis + cofins + csll)) : ''}
+      ${(!isSimp && inss) ? rpRow('INSS / CP retido', moneyStr(inss)) : ''}
+      ${rpRow('Total retenções', '-' + moneyStr(ret))}
+      ${rpRow('VALOR LÍQUIDO', fmtBRL(liq), 'rp-total')}`;
+    footerNote = 'www.nfse.gov.br/ConsultaPublica';
+    qrSeed = d.chave;
+  } else if (d.type === 'cte') {
+    const aliq = d.aliqIcms || icmsAliqFromSP(d.destino[1], '0', true);
+    const vIcms = +(d.valor * aliq / 100).toFixed(2);
+    const comp = d.componentes || [
+      ['Frete peso / valor', +(d.valor * 0.82).toFixed(2)],
+      ['Pedágio / GRIS / taxas', +(d.valor * 0.18).toFixed(2)]
+    ];
+    body = `
+      <div class="rp-block">
+        <div class="rp-k">ROTA (IBGE)</div>
+        <div><strong>${esc(d.origem[0])}/${d.origem[1]} → ${esc(d.destino[0])}/${d.destino[1]}</strong></div>
+        <div class="rp-sub">${ibgeOf(d.origem)} → ${ibgeOf(d.destino)} · CFOP ${d.cfop}</div>
+      </div>
+      <div class="rp-block">
+        <div class="rp-k">PARTES</div>
+        <div>REM: ${esc(d.remetente.nome)}</div>
+        <div>DST: ${esc(d.destinatario.nome)}</div>
+        <div>TOM: ${esc(d.parte.nome)}</div>
+      </div>
+      ${rpSep()}
+      <div class="rp-block">
+        <div class="rp-k">PRODUTO PREDOMINANTE</div>
+        <div>${esc(d.produto)}</div>
+      </div>
+      ${rpRow('PESO / V. CARGA', `${fmtNum(d.peso)} kg · ${fmtCompact(d.valorCarga)}`)}
+      ${!isSimp ? rpSep() + comp.map(([n, v]) => rpRow(esc(n), moneyStr(v))).join('') : ''}
+      ${rpSep()}
+      ${rpRow(`ICMS frete (${aliq}%)`, moneyStr(vIcms))}
+      ${rpRow('RNTRC', EMPRESA.rntrc)}
+      ${rpRow('TOTAL PRESTAÇÃO', fmtBRL(d.valor), 'rp-total')}`;
+    footerNote = 'www.cte.fazenda.gov.br/portal';
+    qrSeed = d.chave;
+  } else if (d.type === 'mdfe') {
+    const ufPer = d.ufPer || ufPercursoOf(d.origem[1], d.destino[1]);
+    const seg = d.seguradora || SEGURADORAS[0];
+    body = `
+      <div class="rp-block">
+        <div class="rp-k">PERCURSO RODOVIÁRIO</div>
+        <div><strong>${esc(d.origem[0])}/${d.origem[1]} → ${esc(d.destino[0])}/${d.destino[1]}</strong></div>
+        <div class="rp-sub">UFPer: ${ufPer.length ? ufPer.join(' › ') : 'Direto (sem interm.)'}</div>
+      </div>
+      <div class="rp-block">
+        <div class="rp-k">VEÍCULO & CONDUTOR</div>
+        <div><strong>${esc(d.veiculo.placa)}</strong> · ${esc(d.veiculo.tipo)}</div>
+        <div>${esc(d.motorista.nome)} · CPF ${esc(d.motorista.cpf)}</div>
+        ${!isSimp ? `<div class="rp-sub">Tara ${fmtNum(d.veiculo.tara || 18500)} kg · RNTRC ${EMPRESA.rntrc}</div>` : ''}
+      </div>
+      ${!isSimp ? `${rpSep()}
+      <div class="rp-block">
+        <div class="rp-k">SEGURO DA CARGA</div>
+        <div>${esc(seg.nome)}</div>
+        <div class="rp-sub">Apól. ${esc(d.apolice || '1180045527')} · Aver. ${esc(d.averbacao || '0001284466190')}</div>
+      </div>` : ''}
+      ${rpSep()}
+      ${rpRow('CT-e / NF-e vinc.', `${d.qtdCte} / ${d.qtdNfe}`)}
+      ${rpRow('Peso total carga', `${fmtNum(d.peso)} kg`)}
+      ${rpRow('VALOR DA CARGA', fmtBRL(d.valor), 'rp-total')}`;
+    footerNote = 'dfe-portal.svrs.rs.gov.br/mdfe';
+    qrSeed = d.chave;
+  } else {
+    const km = d.distanciaKm || 860;
+    const eixos = d.eixos || d.veiculo?.eixos || 5;
+    const saldo = Math.max(0, d.valor - (d.adiantamento || 0));
+    const piso = +(km * eixos * 1.24 + (310 + eixos * 42)).toFixed(2);
+    body = `
+      <div class="rp-block">
+        <div class="rp-k">CONTRATADO (TAC)</div>
+        <div><strong>${esc(d.parte.nome)}</strong></div>
+        <div>CPF ${esc(d.parte.doc)} · RNTRC ${esc(d.motorista.rntrc)}</div>
+      </div>
+      <div class="rp-block">
+        <div class="rp-k">VEÍCULO / TIPO</div>
+        <div><strong>${esc(d.veiculo.placa)}</strong> · ${eixos} eixos · ${esc(d.tipoTac)}</div>
+      </div>
+      <div class="rp-block">
+        <div class="rp-k">ROTA & CARGA</div>
+        <div>${esc(d.origem[0])}/${d.origem[1]} → ${esc(d.destino[0])}/${d.destino[1]} (${fmtNum(km)} km)</div>
+        ${!isSimp ? `<div class="rp-sub">NCM ${d.ncmCarga || '1201'} · Piso mín. ANTT ${fmtBRL(piso)}</div>` : ''}
+      </div>
+      ${rpSep()}
+      ${rpRow('Frete contratado', moneyStr(d.valor))}
+      ${rpRow('Adiantamento', moneyStr(d.adiantamento || 0))}
+      ${rpRow('Saldo a pagar', moneyStr(saldo))}
+      ${rpRow('Vale-Pedágio Obrig.', moneyStr(d.pedagio || 0))}
+      ${rpRow('IPEF / Pgto.', esc(d.pagamento))}
+      ${rpRow('TOTAL DESEMBOLSO', fmtBRL(d.valor + (d.pedagio || 0)), 'rp-total')}`;
+    footerNote = 'Res. ANTT 5.862/2019 · Lei 10.209';
+    qrSeed = '';
+  }
+
+  const keyStr = d.type === 'ciot' ? docNumber(d) : fmtChave(d);
+  const keyLabel = d.type === 'ciot' ? 'CÓDIGO CIOT' : d.type === 'nfse' ? 'CHAVE NACIONAL (50 DÍG.)' : 'CHAVE DE ACESSO (44 DÍG.)';
+
+  return `
+    ${banner}
+    <div class="rp-head">
+      <div class="rp-logo-name">${esc(EMPRESA.fantasia)}</div>
+      <div class="rp-head-sub">${esc(EMPRESA.razao)}</div>
+      <div class="rp-head-sub">CNPJ ${EMPRESA.cnpj} · IE ${EMPRESA.ie}</div>
+      <div class="rp-head-sub">${esc(EMPRESA.cidade)}/${EMPRESA.uf}</div>
+    </div>
+    ${rpSep()}
+    <div class="rp-row rp-doc-id"><span><strong>${D.aux} · ${docTitle(d)}</strong></span><b>SÉRIE ${d.serie || '1'}</b></div>
+    <div class="rp-row rp-sub"><span>${fmtDate(d.emissao)} às ${fmtTime(d.emissao)}</span><b>${STATUS[d.status].label.toUpperCase()}</b></div>
+    <div class="rp-mode-tag">${esc(M.tag)}</div>
+    ${rpSep()}
+    ${body}
+    ${rpSep()}
+    <div class="rp-key">
+      <div class="rp-k">${keyLabel}</div>
+      <div class="rp-key-val">${esc(keyStr)}</div>
+      ${d.protocolo ? `<div class="rp-sub">Protocolo: ${esc(d.protocolo)}</div>` : ''}
+    </div>
+    <div class="rp-codes">
+      ${qrSeed ? `<div class="rp-qr-wrap">${qrSvg(qrSeed, 54)}</div>` : ''}
+      <div class="rp-bc-wrap">${rpBarcodeSvg(d.type === 'ciot' ? d.codigo : d.chave)}</div>
+    </div>
+    <div class="rp-foot">
+      <div>${esc(footerNote)}</div>
+      <div>Emitido por Nexo Fiscal · ${D.orgao}</div>
+    </div>`;
+}
+
 function openPreview(d) {
-  const D = DOCS[d.type], hom = App.ambiente === 'homologacao';
-  const renderers = { nfe: renderDanfe, nfse: renderDanfse, cte: renderDacte, mdfe: renderDamdfe, ciot: renderExtratoCiot };
-  const body = `<div class="paper-wrap"><div class="paper doc-a4">
-    ${d.status === 'cancelada' ? '<div class="wm red">CANCELADO</div>' : hom ? '<div class="wm">SEM VALOR FISCAL</div>' : ''}
-    ${renderers[d.type](d)}
-  </div></div>`;
+  const D = DOCS[d.type];
+  let mode = 'comp';
+  let state = 'ready'; // ready | printing | printed | torn
+  let timers = [];
+  let cleanupDrag = null;
+  let totalDisp = rpDisplayTotal(d);
+  const clearAllTimers = () => { timers.forEach(t => clearTimeout(t)); timers = []; };
+
+  const body = `
+    <div class="rp-stage" data-rp-stage>
+      <div class="rp-machine" data-rp-machine>
+        <div class="rp-lcd">
+          <div class="rp-lcd-l">
+            <small data-rp-lcd-sub>${esc(D.aux)} · ${esc(D.sigla)}</small>
+            <strong data-rp-lcd-total>${fmtBRL(totalDisp)}</strong>
+          </div>
+          <div class="rp-lcd-r">
+            <span data-rp-status>Pronto</span>
+            <i class="rp-led" data-rp-led aria-hidden="true"></i>
+          </div>
+        </div>
+
+        <div class="rp-keys" role="radiogroup" aria-label="Modo de emissão">
+          ${RP_MODES.map(m => `<button type="button" role="radio" aria-checked="${m.id === mode}" class="rp-keycap ${m.id === mode ? 'is-on' : ''}" data-rp-mode="${m.id}">${m.label}</button>`).join('')}
+        </div>
+
+        <button type="button" class="rp-btn" data-rp-action>Imprimir ${esc(D.aux)}</button>
+
+        <div class="rp-slot" aria-hidden="true">
+          <div class="rp-stub" data-rp-stub></div>
+        </div>
+      </div>
+
+      <div class="rp-paper-zone">
+        <div class="rp-slot-shadow" data-rp-shadow aria-hidden="true"></div>
+        <div class="rp-paper-window" data-rp-window>
+          <div class="rp-paper" data-rp-paper>
+            ${renderThermalReceipt(d, mode)}
+          </div>
+        </div>
+      </div>
+
+      <p class="rp-hint" data-rp-hint>Aguardando impressão…</p>
+    </div>`;
+
   Modal.open({
     title: `${D.aux} · ${docTitle(d)}`,
-    subtitle: `Padrão oficial ${D.modelo} · Pré-visualização de impressão A4`,
-    icon: 'printer', size: 'xl', body, accent: D.color,
+    subtitle: `Impressora térmica fiscal · ${D.modelo}`,
+    icon: 'printer',
+    size: 'rp-modal',
+    body,
+    accent: D.color,
     actions: [
       { label: 'Fechar' },
       { label: 'Baixar PDF', icon: 'download', onClick: () => { toast({ title: 'PDF gerado', msg: `${D.aux}_${docNumber(d)}.pdf` }); return false; } },
-      { label: 'Enviar para impressora', kind: 'primary', icon: 'printer', onClick: () => toast({ title: 'Enviado para impressão', msg: 'Impressora padrão · Expedição 01' }) }
-    ]
+      { label: 'Enviar XML', kind: 'primary', icon: 'code', onClick: () => { Actions.xml(d); return false; } }
+    ],
+    onMount(m) {
+      const machine = $('[data-rp-machine]', m);
+      const statusEl = $('[data-rp-status]', m);
+      const ledEl = $('[data-rp-led]', m);
+      const subEl = $('[data-rp-lcd-sub]', m);
+      const btnEl = $('[data-rp-action]', m);
+      const keys = $$('[data-rp-mode]', m);
+      const stubEl = $('[data-rp-stub]', m);
+      const shadowEl = $('[data-rp-shadow]', m);
+      const winEl = $('[data-rp-window]', m);
+      const paperEl = $('[data-rp-paper]', m);
+      const hintEl = $('[data-rp-hint]', m);
+
+      const syncUI = () => {
+        const modeInfo = RP_MODES.find(x => x.id === mode) || RP_MODES[3];
+        subEl.textContent = `${D.aux} · ${modeInfo.label}`;
+        machine.dataset.state = state;
+        paperEl.dataset.state = state;
+        stubEl.classList.toggle('show', state === 'torn');
+        shadowEl.classList.toggle('show', state === 'printing' || state === 'printed');
+        keys.forEach(k => {
+          const on = k.dataset.rpMode === mode;
+          k.classList.toggle('is-on', on);
+          k.setAttribute('aria-checked', String(on));
+          k.disabled = state !== 'ready';
+        });
+        if (state === 'ready') {
+          statusEl.textContent = 'Pronto';
+          ledEl.className = 'rp-led';
+          btnEl.textContent = `Imprimir ${D.aux}`;
+          btnEl.disabled = false;
+          hintEl.textContent = 'Escolha a via acima e clique em imprimir.';
+        } else if (state === 'printing') {
+          statusEl.textContent = 'Imprimindo';
+          ledEl.className = 'rp-led is-busy';
+          btnEl.textContent = 'Imprimindo…';
+          btnEl.disabled = true;
+          hintEl.textContent = 'Alimentando papel térmico linha a linha…';
+        } else if (state === 'printed') {
+          statusEl.textContent = 'Puxe p/ destacar';
+          ledEl.className = 'rp-led';
+          btnEl.textContent = 'Destacar via';
+          btnEl.disabled = false;
+          hintEl.textContent = 'Arraste o comprovante para baixo ou clique em “Destacar via”.';
+        } else {
+          statusEl.textContent = 'Destacado';
+          ledEl.className = 'rp-led';
+          btnEl.textContent = 'Nova impressão';
+          btnEl.disabled = false;
+          hintEl.textContent = 'Comprovante destacado! Clique em “Nova impressão” para trocar a via.';
+        }
+      };
+
+      const startPrint = () => {
+        if (state === 'printing') return;
+        clearAllTimers();
+        state = 'printing';
+        paperEl.innerHTML = renderThermalReceipt(d, mode);
+        paperEl.classList.remove('is-torn', 'is-resetting', 'is-dragging');
+        paperEl.style.transition = 'none';
+        paperEl.style.transform = 'translate3d(0, -100%, 0)';
+        paperEl.style.opacity = '1';
+        winEl.classList.remove('is-open');
+        // Medir altura real após render
+        void paperEl.offsetHeight;
+        syncUI();
+
+        const steps = 22;
+        const stepMs = 115;
+        for (let i = 1; i <= steps; i++) {
+          timers.push(setTimeout(() => {
+            const p = i / steps;
+            const y = (-100 + p * 100).toFixed(2);
+            paperEl.style.transition = `transform ${stepMs - 15}ms cubic-bezier(.22,1,.36,1)`;
+            paperEl.style.transform = `translate3d(0, ${y}%, 0)`;
+            machine.classList.remove('is-jiggle');
+            void machine.offsetWidth;
+            machine.classList.add('is-jiggle');
+            if (i === steps) {
+              timers.push(setTimeout(() => {
+                machine.classList.remove('is-jiggle');
+                state = 'printed';
+                paperEl.style.transition = '';
+                paperEl.style.transform = 'translate3d(0, 0, 0)';
+                syncUI();
+              }, 140));
+            }
+          }, i * stepMs));
+        }
+      };
+
+      const tearOff = () => {
+        if (state !== 'printed') return;
+        clearAllTimers();
+        state = 'torn';
+        winEl.classList.add('is-open');
+        paperEl.classList.remove('is-dragging');
+        paperEl.classList.add('is-torn');
+        paperEl.style.transition = 'transform .42s cubic-bezier(.16,1,.3,1)';
+        paperEl.style.transform = 'translate3d(0, 34px, 0) rotate(-2.1deg)';
+        syncUI();
+      };
+
+      const resetPrinter = () => {
+        clearAllTimers();
+        state = 'ready';
+        paperEl.classList.add('is-resetting');
+        paperEl.classList.remove('is-torn', 'is-dragging');
+        paperEl.style.transition = 'transform .26s ease, opacity .24s ease';
+        paperEl.style.transform = 'translate3d(0, 48px, 0) rotate(-3deg)';
+        paperEl.style.opacity = '0';
+        stubEl.classList.remove('show');
+        syncUI();
+        timers.push(setTimeout(() => {
+          winEl.classList.remove('is-open');
+          paperEl.style.transition = 'none';
+          paperEl.style.transform = 'translate3d(0, -100%, 0)';
+          paperEl.style.opacity = '1';
+          paperEl.classList.remove('is-resetting');
+        }, 260));
+      };
+
+      keys.forEach(k => k.onclick = () => {
+        if (state !== 'ready') return;
+        mode = k.dataset.rpMode;
+        syncUI();
+      });
+
+      btnEl.onclick = () => {
+        if (state === 'ready') startPrint();
+        else if (state === 'printed') tearOff();
+        else if (state === 'torn') resetPrinter();
+      };
+
+      // Arrastar papel térmico para destacar
+      let dragging = false, startX = 0, startY = 0;
+      const onDown = e => {
+        if (state !== 'printed') return;
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        paperEl.classList.add('is-dragging');
+        paperEl.style.transition = 'none';
+        try { paperEl.setPointerCapture(e.pointerId); } catch {}
+      };
+      const onMove = e => {
+        if (!dragging || state !== 'printed') return;
+        const dx = e.clientX - startX;
+        const dy = Math.max(0, e.clientY - startY);
+        if (dy >= 72) {
+          dragging = false;
+          tearOff();
+          return;
+        }
+        const ex = dx * 0.14;
+        const ey = dy * 0.36;
+        const rot = Math.max(-5, Math.min(5, -dx * 0.04));
+        paperEl.style.transform = `translate3d(${ex.toFixed(1)}px, ${ey.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+      };
+      const onUp = () => {
+        if (!dragging) return;
+        dragging = false;
+        paperEl.classList.remove('is-dragging');
+        if (state === 'printed') {
+          paperEl.style.transition = 'transform .32s cubic-bezier(.16,1,.3,1)';
+          paperEl.style.transform = 'translate3d(0, 0, 0)';
+        }
+      };
+      paperEl.addEventListener('pointerdown', onDown);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+      cleanupDrag = () => {
+        paperEl.removeEventListener('pointerdown', onDown);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+      };
+
+      syncUI();
+      timers.push(setTimeout(startPrint, 240));
+    },
+    onClose() {
+      clearAllTimers();
+      if (cleanupDrag) cleanupDrag();
+    }
   });
 }
